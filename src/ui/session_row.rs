@@ -1,4 +1,6 @@
-use eframe::egui::{self, Align2, Color32, FontId, Id, Pos2, Rect, Sense, Vec2};
+use std::collections::HashMap;
+
+use eframe::egui::{self, Align2, Color32, FontId, Id, Pos2, Rect, Sense, TextureHandle, Vec2};
 
 use crate::icons::{Icon, draw_icon};
 use crate::models::{KindIcon, Session};
@@ -16,6 +18,7 @@ pub struct RowOut {
 
 pub fn session_row(
     ui: &mut egui::Ui,
+    ui_icons: &HashMap<String, TextureHandle>,
     session: &Session,
     indent: f32,
     active: bool,
@@ -65,6 +68,7 @@ pub fn session_row(
         }
         draw_icon(
             p,
+            ui_icons,
             Icon::Close,
             Rect::from_center_size(close_rect.center(), Vec2::splat(10.0)),
             if close_resp.hovered() { TEXT } else { TEXT_DIM },

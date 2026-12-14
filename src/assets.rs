@@ -1,20 +1,24 @@
+use std::collections::HashMap;
+
 use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke, TextureOptions};
 
 use crate::models::KindIcon;
 use crate::theme::WINDOW_BG;
 
-pub fn assets_dir() -> std::path::PathBuf {
+/// Localiza `assets/icons/<kind>` junto al ejecutable, en el directorio
+/// actual o en la raíz del proyecto.
+pub fn icons_dir(kind: &str) -> std::path::PathBuf {
     if let Some(dir) = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|p| p.to_path_buf()))
     {
-        let candidate = dir.join("assets").join("icons").join("ai");
+        let candidate = dir.join("assets").join("icons").join(kind);
         if candidate.is_dir() {
             return candidate;
         }
     }
     if let Ok(cwd) = std::env::current_dir() {
-        let candidate = cwd.join("assets").join("icons").join("ai");
+        let candidate = cwd.join("assets").join("icons").join(kind);
         if candidate.is_dir() {
             return candidate;
         }
@@ -22,7 +26,7 @@ pub fn assets_dir() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("assets")
         .join("icons")
-        .join("ai")
+        .join(kind)
 }
 
 pub fn pretty_kind(key: &str) -> String {
@@ -87,7 +91,7 @@ pub fn rasterize_svg(bytes: &[u8], target: u32) -> Option<egui::ColorImage> {
 
 pub fn load_kind_icons(ctx: &egui::Context) -> Vec<KindIcon> {
     let mut icons = Vec::new();
-    let Ok(entries) = std::fs::read_dir(assets_dir()) else {
+    let Ok(entries) = std::fs::read_dir(icons_dir("ai")) else {
         return icons;
     };
 
@@ -122,6 +126,45 @@ pub fn load_kind_icons(ctx: &egui::Context) -> Vec<KindIcon> {
     }
 
     icons.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
+    icons
+}
+
+/// Carga los SVG de la interfaz desde `assets/icons/ui/`. Se rasterizan en
+/// blanco para poder teñirlos al dibujarlos con el color de cada estado.
+pub fn load_ui_icons(ctx: &egui::Context) -> HashMap<String, egui::TextureHandle> {
+    let mut icons = HashMap::new();
+    let Ok(entries) = std::fs::read_dir(icons_dir("ui")) else {
+        return icons;
+    };
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_svg = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+        if !is_svg {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        // Los iconos usan `currentColor`; resvg necesita un color explícito.
+        let white = raw.replace("currentColor", "#FFFFFF");
+        let Some(image) = rasterize_svg(white.as_bytes(), 64) else {
+            continue;
+        };
+        let texture = ctx.load_texture(
+            format!("mitermi::ui::{stem}"),
+            image,
+            TextureOptions::LINEAR,
+        );
+        icons.insert(stem.to_lowercase(), texture);
+    }
+
     icons
 }
 

@@ -1,9 +1,17 @@
-use eframe::egui::{self, CursorIcon, Id, Rect, Response, Sense, Vec2};
+use std::collections::HashMap;
+
+use eframe::egui::{self, CursorIcon, Id, Rect, Response, Sense, TextureHandle, Vec2};
 
 use crate::icons::{Icon, draw_icon};
 use crate::theme::*;
 
-pub fn icon_button(ui: &mut egui::Ui, id: Id, rect: Rect, icon: Icon) -> Response {
+pub fn icon_button(
+    ui: &mut egui::Ui,
+    ui_icons: &HashMap<String, TextureHandle>,
+    id: Id,
+    rect: Rect,
+    icon: Icon,
+) -> Response {
     let resp = ui.interact(rect, id, Sense::click());
     let p = ui.painter_at(rect);
 
@@ -16,6 +24,7 @@ pub fn icon_button(ui: &mut egui::Ui, id: Id, rect: Rect, icon: Icon) -> Respons
     let color = if resp.hovered() { TEXT } else { ICON };
     draw_icon(
         &p,
+        ui_icons,
         icon,
         Rect::from_center_size(rect.center(), Vec2::splat(16.0)),
         color,

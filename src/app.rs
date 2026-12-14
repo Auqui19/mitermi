@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use eframe::egui::{self, Id, Order, Pos2, Rect, Vec2, ViewportCommand};
 
 use crate::icons::Icon;
@@ -16,6 +18,7 @@ pub struct MitermiApp {
     pub(crate) next_id: u64,
     pub(crate) next_session_no: u64,
     pub(crate) kinds: Vec<KindIcon>,
+    pub(crate) ui_icons: HashMap<String, egui::TextureHandle>,
     pub(crate) icon_menu: Option<(u64, Pos2)>,
     pub(crate) menu_just_opened: bool,
     pub(crate) new_folder_open: bool,
@@ -42,6 +45,7 @@ impl Default for MitermiApp {
             next_id: 0,
             next_session_no: 1,
             kinds: Vec::new(),
+            ui_icons: HashMap::new(),
             icon_menu: None,
             menu_just_opened: false,
             new_folder_open: false,
@@ -218,6 +222,7 @@ impl eframe::App for MitermiApp {
                     let btn = Rect::from_min_size(ui.min_rect().min, Vec2::splat(28.0));
                     if icon_button(
                         ui,
+                        &self.ui_icons,
                         Id::unique("mitermi::sidebar_reopen"),
                         btn,
                         Icon::Sidebar,

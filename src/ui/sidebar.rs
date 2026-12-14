@@ -1,6 +1,6 @@
 use eframe::egui::{
-    self, Align, Align2, Color32, FontId, Id, Layout, Pos2, Rect, RichText, Sense, Shape, Stroke,
-    StrokeKind, UiBuilder, Vec2, ViewportCommand,
+    self, Align, Align2, Color32, CursorIcon, FontId, Id, Layout, Pos2, Rect, RichText, Sense,
+    Shape, Stroke, StrokeKind, UiBuilder, Vec2, ViewportCommand,
 };
 
 use crate::app::MitermiApp;
@@ -19,7 +19,15 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
     // Fila superior: botón para plegar el sidebar.
     let y0 = rect.top() + 12.0;
     let toggle = Rect::from_min_size(Pos2::new(rect.left() + 20.0, y0), Vec2::splat(28.0));
-    if icon_button(ui, Id::unique("mitermi::toggle"), toggle, Icon::Sidebar).clicked() {
+    if icon_button(
+        ui,
+        &app.ui_icons,
+        Id::unique("mitermi::toggle"),
+        toggle,
+        Icon::Sidebar,
+    )
+    .clicked()
+    {
         app.sidebar_open = false;
     }
 
@@ -35,43 +43,76 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
         Pos2::new(folder_rect.left() - 8.0, row_y + row_h),
     );
 
+    // Botón "Nueva sesión" (shadcn: #181818, borde sutil, icono a la izquierda).
     let new_resp = ui.interact(new_rect, Id::unique("mitermi::new_session"), Sense::click());
-    let new_bg = if new_resp.is_pointer_button_down_on() {
-        CARD_PRESS
-    } else if new_resp.hovered() {
-        CARD_HOVER
+    let new_hovered = new_resp.hovered();
+    let (new_bg, new_border) = if new_resp.is_pointer_button_down_on() {
+        (BTN_PRESS, BTN_BORDER_HOVER)
+    } else if new_hovered {
+        (BTN_HOVER, BTN_BORDER_HOVER)
     } else {
-        CARD_BG
+        (BTN_BG, BTN_BORDER)
     };
-    p.rect_filled(new_rect, 8.0, new_bg);
+    p.rect(
+        new_rect,
+        7.0,
+        new_bg,
+        Stroke::new(1.0, new_border),
+        StrokeKind::Inside,
+    );
     draw_icon(
         &p,
-        Icon::Plus,
+        &app.ui_icons,
+        Icon::Edit,
         Rect::from_center_size(
-            Pos2::new(new_rect.left() + 18.0, new_rect.center().y),
-            Vec2::splat(13.0),
+            Pos2::new(new_rect.left() + 20.0, new_rect.center().y),
+            Vec2::splat(14.0),
         ),
-        if new_resp.hovered() { TEXT } else { TEXT_DIM },
+        if new_hovered { TEXT } else { TEXT_DIM },
     );
     p.text(
-        Pos2::new(new_rect.left() + 32.0, new_rect.center().y),
+        Pos2::new(new_rect.left() + 34.0, new_rect.center().y),
         Align2::LEFT_CENTER,
         "Nueva sesión",
         FontId::proportional(13.0),
-        TEXT,
+        if new_hovered { Color32::WHITE } else { TEXT },
     );
-    if new_resp.clicked() {
+    if new_resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
         app.add_root_session(&ctx);
     }
 
-    if icon_button(
-        ui,
-        Id::unique("mitermi::new_folder_button"),
+    // Botón de nueva carpeta con el mismo estilo.
+    let folder_resp = ui.interact(
         folder_rect,
-        Icon::Folder,
-    )
-    .on_hover_text("Nueva carpeta")
-    .clicked()
+        Id::unique("mitermi::new_folder_button"),
+        Sense::click(),
+    );
+    let folder_hovered = folder_resp.hovered();
+    let (folder_bg, folder_border) = if folder_resp.is_pointer_button_down_on() {
+        (BTN_PRESS, BTN_BORDER_HOVER)
+    } else if folder_hovered {
+        (BTN_HOVER, BTN_BORDER_HOVER)
+    } else {
+        (BTN_BG, BTN_BORDER)
+    };
+    p.rect(
+        folder_rect,
+        7.0,
+        folder_bg,
+        Stroke::new(1.0, folder_border),
+        StrokeKind::Inside,
+    );
+    draw_icon(
+        &p,
+        &app.ui_icons,
+        Icon::FolderPlus,
+        Rect::from_center_size(folder_rect.center(), Vec2::splat(16.0)),
+        if folder_hovered { TEXT } else { ICON },
+    );
+    if folder_resp
+        .on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_text("Nueva carpeta")
+        .clicked()
     {
         app.new_folder_open = true;
         app.new_folder_name.clear();
@@ -92,6 +133,7 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
     );
     draw_icon(
         &p,
+        &app.ui_icons,
         Icon::Search,
         Rect::from_center_size(
             Pos2::new(field.left() + 14.0, field.center().y),
@@ -146,6 +188,7 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
                     for session in &app.root_sessions {
                         let row = session_row(
                             ui,
+                            &app.ui_icons,
                             session,
                             0.0,
                             app.active == Some(session.id),
@@ -192,6 +235,7 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
                         hp.add(Shape::convex_polygon(triangle, TEXT_DIM, Stroke::NONE));
                         draw_icon(
                             &hp,
+                            &app.ui_icons,
                             Icon::Folder,
                             Rect::from_center_size(
                                 Pos2::new(header.left() + 26.0, cy),
@@ -222,6 +266,7 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
                             }
                             draw_icon(
                                 &hp,
+                                &app.ui_icons,
                                 Icon::Plus,
                                 Rect::from_center_size(plus_rect.center(), Vec2::splat(12.0)),
                                 if plus_resp.hovered() { TEXT } else { TEXT_DIM },
@@ -240,6 +285,7 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
                             for session in &folder.sessions {
                                 let row = session_row(
                                     ui,
+                                    &app.ui_icons,
                                     session,
                                     14.0,
                                     app.active == Some(session.id),
@@ -268,6 +314,7 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
                     {
                         let row = session_row(
                             ui,
+                            &app.ui_icons,
                             session,
                             0.0,
                             app.active == Some(session.id),

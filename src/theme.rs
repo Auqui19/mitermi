@@ -5,9 +5,12 @@ use eframe::egui::Color32;
 pub const WINDOW_BG: Color32 = Color32::from_rgb(17, 17, 17);
 pub const PANEL_BG: Color32 = Color32::from_rgb(8, 8, 8);
 pub const PANEL_BORDER: Color32 = Color32::from_rgb(55, 55, 60);
-pub const CARD_BG: Color32 = Color32::from_rgb(49, 49, 54);
-pub const CARD_HOVER: Color32 = Color32::from_rgb(61, 61, 67);
-pub const CARD_PRESS: Color32 = Color32::from_rgb(42, 42, 47);
+/// Botones estilo shadcn (`#181818` con borde sutil).
+pub const BTN_BG: Color32 = Color32::from_rgb(24, 24, 24);
+pub const BTN_HOVER: Color32 = Color32::from_rgb(32, 32, 32);
+pub const BTN_PRESS: Color32 = Color32::from_rgb(38, 38, 38);
+pub const BTN_BORDER: Color32 = Color32::from_rgba_premultiplied(18, 18, 18, 18);
+pub const BTN_BORDER_HOVER: Color32 = Color32::from_rgba_premultiplied(30, 30, 30, 30);
 pub const HOVER_BG: Color32 = Color32::from_rgba_premultiplied(13, 13, 13, 13);
 pub const PRESS_BG: Color32 = Color32::from_rgba_premultiplied(24, 24, 24, 24);
 pub const TEXT: Color32 = Color32::from_rgb(230, 230, 235);

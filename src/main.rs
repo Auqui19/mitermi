@@ -42,8 +42,10 @@ fn main() -> eframe::Result<()> {
             fonts::install_terminal_font(&cc.egui_ctx);
 
             let kinds = assets::load_kind_icons(&cc.egui_ctx);
+            let ui_icons = assets::load_ui_icons(&cc.egui_ctx);
             let mut app = app::MitermiApp {
                 kinds,
+                ui_icons,
                 ..Default::default()
             };
             app.add_root_session(&cc.egui_ctx);
