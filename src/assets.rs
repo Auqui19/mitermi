@@ -1,0 +1,205 @@
+use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke, TextureOptions};
+
+use crate::models::KindIcon;
+use crate::theme::WINDOW_BG;
+
+pub fn assets_dir() -> std::path::PathBuf {
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|p| p.to_path_buf()))
+    {
+        let candidate = dir.join("assets").join("icons").join("ai");
+        if candidate.is_dir() {
+            return candidate;
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        let candidate = cwd.join("assets").join("icons").join("ai");
+        if candidate.is_dir() {
+            return candidate;
+        }
+    }
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("assets")
+        .join("icons")
+        .join("ai")
+}
+
+pub fn pretty_kind(key: &str) -> String {
+    let lower = key.to_lowercase();
+    if lower.contains("powershell") {
+        return "PowerShell".to_string();
+    }
+    if lower.contains("opencode") {
+        return "OpenCode".to_string();
+    }
+    if lower.contains("openai") {
+        return "OpenAI".to_string();
+    }
+    if lower.contains("claude") {
+        return "Claude".to_string();
+    }
+    if lower.contains("gemini") {
+        return "Gemini".to_string();
+    }
+
+    let mut out = String::new();
+    for (i, part) in key.split(['-', '_']).filter(|p| !p.is_empty()).enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        let mut chars = part.chars();
+        if let Some(first) = chars.next() {
+            out.extend(first.to_uppercase());
+            out.push_str(chars.as_str());
+        }
+    }
+    out
+}
+
+pub fn rasterize_svg(bytes: &[u8], target: u32) -> Option<egui::ColorImage> {
+    let options = resvg::usvg::Options::default();
+    let tree =
+        resvg::usvg::Tree::from_data(bytes, &options, &resvg::usvg::Resolvers::default()).ok()?;
+
+    let size = tree.size();
+    let w = size.width();
+    let h = size.height();
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+
+    let scale = (target as f32 / w).min(target as f32 / h);
+    let width = ((w * scale).ceil() as u32).max(1);
+    let height = ((h * scale).ceil() as u32).max(1);
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)?;
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
+
+    Some(egui::ColorImage::from_rgba_premultiplied(
+        [width as usize, height as usize],
+        pixmap.data(),
+    ))
+}
+
+pub fn load_kind_icons(ctx: &egui::Context) -> Vec<KindIcon> {
+    let mut icons = Vec::new();
+    let Ok(entries) = std::fs::read_dir(assets_dir()) else {
+        return icons;
+    };
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_svg = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+        if !is_svg {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let Some(image) = rasterize_svg(&bytes, 48) else {
+            continue;
+        };
+        let texture = ctx.load_texture(
+            format!("mitermi::kind::{stem}"),
+            image,
+            TextureOptions::LINEAR,
+        );
+        icons.push(KindIcon {
+            key: stem.to_string(),
+            label: pretty_kind(stem),
+            texture,
+        });
+    }
+
+    icons.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
+    icons
+}
+
+// ------------------------------------------------------------- Widgets ----
+
+pub fn make_aurora(w: usize, h: usize) -> egui::ColorImage {
+    let aspect = w as f32 / h as f32;
+    // (x, y, radio, color, intensidad) en coordenadas normalizadas.
+    let blobs: [(f32, f32, f32, [f32; 3], f32); 9] = [
+        (0.28, -0.10, 0.20, [1.00, 0.42, 0.22], 0.55),
+        (0.38, -0.14, 0.17, [1.00, 0.24, 0.56], 0.42),
+        (0.50, -0.16, 0.20, [0.30, 0.95, 0.86], 0.55),
+        (0.60, -0.12, 0.17, [0.35, 0.55, 1.00], 0.48),
+        (0.70, -0.08, 0.15, [0.62, 0.34, 1.00], 0.32),
+        (0.00, 1.02, 0.27, [0.52, 0.22, 0.95], 0.30),
+        (0.10, 1.12, 0.21, [1.00, 0.25, 0.60], 0.20),
+        (1.02, 1.00, 0.33, [0.18, 0.45, 1.00], 0.36),
+        (0.90, 1.12, 0.23, [0.30, 0.85, 0.55], 0.18),
+    ];
+
+    let base = [0.115f32, 0.115, 0.125];
+    let mut pixels = Vec::with_capacity(w * h);
+
+    for y in 0..h {
+        let v = y as f32 / (h - 1) as f32;
+        for x in 0..w {
+            let u = x as f32 / (w - 1) as f32;
+            let mut col = base;
+
+            // Brillo suave en la zona alta.
+            let lift = (-(v * v) / (0.30 * 0.30)).exp() * 0.02;
+            col[0] += lift;
+            col[1] += lift;
+            col[2] += lift * 1.15;
+
+            for (bx, by, radius, blob, strength) in blobs {
+                let dx = (u - bx) * aspect * 0.75;
+                let dy = v - by;
+                let falloff = (-(dx * dx + dy * dy) / (radius * radius)).exp() * strength;
+                col[0] += blob[0] * falloff;
+                col[1] += blob[1] * falloff;
+                col[2] += blob[2] * falloff;
+            }
+
+            let to_u8 = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+            pixels.push(Color32::from_rgb(
+                to_u8(col[0]),
+                to_u8(col[1]),
+                to_u8(col[2]),
+            ));
+        }
+    }
+
+    egui::ColorImage::new([w, h], pixels)
+}
+
+/// Rellena la pestaña de modo que el panel conserve sus esquinas normales
+/// (convexas) justo debajo, dejando que el relleno entre en las esquinas.
+
+pub fn cut_rounded_corners(p: &egui::Painter, rect: Rect, radius: f32) {
+    let corners = [
+        (rect.left_top(), -1.0f32, -1.0f32),
+        (rect.right_top(), 1.0, -1.0),
+        (rect.left_bottom(), -1.0, 1.0),
+        (rect.right_bottom(), 1.0, 1.0),
+    ];
+
+    for (corner, ox, oy) in corners {
+        let center = Pos2::new(corner.x - ox * radius, corner.y - oy * radius);
+        let mut points = vec![corner];
+        let steps = 10;
+        for i in 0..=steps {
+            let a = std::f32::consts::FRAC_PI_2 * (i as f32 / steps as f32);
+            points.push(Pos2::new(
+                center.x + ox * radius * a.cos(),
+                center.y + oy * radius * a.sin(),
+            ));
+        }
+        p.add(Shape::convex_polygon(points, WINDOW_BG, Stroke::NONE));
+    }
+}
