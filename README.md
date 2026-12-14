@@ -1,0 +1,197 @@
+<p align="center">
+  <img src="docs/logo.png" width="132" alt="Logo de mitermi" />
+</p>
+
+<h1 align="center">mitermi</h1>
+
+<p align="center">
+  Una terminal moderna para Windows, escrita en Rust y pensada para flujos de trabajo con IA.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-blue?style=for-the-badge" alt="Licencia MIT" /></a>
+  <img src="https://img.shields.io/badge/Rust-edition_2024-orange?style=for-the-badge&logo=rust&logoColor=white" alt="Rust 2024" />
+  <img src="https://img.shields.io/badge/Windows-10_%7C_11-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows" />
+  <img src="https://img.shields.io/badge/UI-egui_%2F_eframe-6E4BFF?style=for-the-badge" alt="egui / eframe" />
+  <img src="https://img.shields.io/badge/estado-alfa-yellow?style=for-the-badge" alt="Estado alfa" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshot.png" width="860" alt="Captura de mitermi ejecutando PowerShell 7" />
+</p>
+
+---
+
+## ✨ ¿Qué es mitermi?
+
+**mitermi** es un emulador de terminal nativo para Windows construido íntegramente en Rust. Combina un
+pseudo-terminal real (ConPTY) con un motor de emulación VT y una interfaz propia dibujada con `egui`,
+pensada para organizar sesiones de terminal y herramientas de IA en un solo lugar.
+
+- 🦀 **Rust puro** en toda la lógica: PTY, emulación, render e interfaz.
+- ⚡ **Ligero y rápido**: sin Electron, sin navegador incrustado.
+- 🎨 **Interfaz propia**: sidebar de sesiones y carpetas, ventana sin marcos y tema oscuro.
+- 🤖 **Preparada para IA**: cada sesión puede identificarse con el logo de su herramienta
+  (PowerShell, Claude, Gemini, OpenAI, OpenCode…).
+- 🔓 **Código abierto** bajo licencia MIT.
+
+## 🚀 Características
+
+### Terminal
+- **PTY real con ConPTY** (`portable-pty`): lanza PowerShell 7 (`pwsh`) y usa Windows PowerShell como alternativa.
+- **Carga tu `$PROFILE`**: el shell se ejecuta sin `-NoProfile`, por lo que tu prompt, tema y funciones se aplican solos.
+- **Emulación VT** con `vt100`: pantalla alternativa, cursor, scrollback del parser y Secuencias CSI/OSC.
+- **Color completo**: 16 colores ANSI, 256 colores y **TrueColor** (`38;2` / `48;2`) sin conversiones ni mezclas.
+- **Atributos de texto**: `bold`, `dim`, `italic`, `underline`, `inverse` y resets (`SGR 0/22/23/24/27/39/49`).
+- **Entrada completa**: texto, Enter, Backspace, Tab, Escape, flechas, Home/End, Insert/Delete, PageUp/PageDown, F1–F12, Ctrl+letra y Alt+letra.
+- **Ratón**: reenvío de clic y rueda con codificación SGR cuando la aplicación lo solicita.
+- **Pegado con bracketed paste** y respuesta a consultas de terminal (DSR, DA1, OSC 10/11).
+- **Redimensionado real**: al cambiar la ventana o plegar el sidebar, el PTY se redimensiona y el shell se entera.
+
+### Interfaz
+- **Sidebar de sesiones**: crea sesiones, organízalas en **carpetas**, fíltralas con el buscador y renómbralas con doble clic.
+- **Icono por sesión**: elige entre los SVG disponibles en `assets/icons/ai/`; por defecto PowerShell.
+- **Sesión activa resaltada** y cierre con `×`; al cerrar la última sesión, la app se cierra.
+- **Arranque directo**: al abrir mitermi se crea automáticamente una sesión.
+- **Ventana sin bordes nativos**: pestaña superior que baja al acercar el cursor al borde, con minimizar, maximizar y cerrar; arrastre y doble clic para maximizar.
+- **Marco nativo de Windows 11**: sombra y esquinas redondeadas gestionadas por DWM.
+- **Redimensionado por los bordes** y **barra de título** propia.
+- **Icono de aplicación** incrustado en el `.exe` y en la ventana.
+
+## 🖼️ Captura
+
+> La captura muestra una sesión de PowerShell 7 con el perfil del usuario y el sidebar de mitermi.
+
+<p align="center">
+  <img src="docs/screenshot.png" width="860" alt="Sesión de PowerShell en mitermi" />
+</p>
+
+## 🧱 Arquitectura
+
+mitermi separa claramente el **motor de terminal**, la **interfaz** y el **estado de la aplicación**:
+
+```text
+src/
+├─ main.rs              Arranque: ventana, icono, tema y fuentes
+├─ app.rs               Estado (MitermiApp), eframe::App y lógica de sesiones
+├─ models.rs            Session, Folder, KindIcon
+├─ theme.rs             Paleta de colores y constantes de layout
+├─ icons.rs             Iconos vectoriales (lupa, carpeta, +, ×…)
+├─ fonts.rs             Carga de fuentes del sistema (Cascadia Mono / Fira Code NF)
+├─ assets.rs            Iconos SVG de IA, degradado aurora y utilidades de dibujo
+├─ branding.rs          Icono de ventana y marco nativo DWM
+├─ terminal/
+│  ├─ mod.rs            Terminal: PTY, lectura/escritura, resize y ciclo de vida
+│  ├─ render.rs         Dibujo de la rejilla y del cursor en egui
+│  ├─ input.rs          Teclado, ratón (SGR), pegado y respuestas al shell
+│  └─ colors.rs         SGR 16/256/TrueColor y atributos de texto
+└─ ui/
+   ├─ sidebar.rs        Sesiones, carpetas, buscador y acciones
+   ├─ session_row.rs    Fila de sesión
+   ├─ panel.rs          Panel de la terminal activa
+   ├─ titlebar.rs       Pestaña de ventana, botones y arrastre
+   ├─ dialogs.rs        Nueva carpeta, renombrar sesión y menú de iconos
+   ├─ resize.rs         Zonas de redimensionado en los bordes
+   └─ widgets.rs        Botones de icono
+```
+
+| Capa | Responsabilidad | Crates |
+|---|---|---|
+| `terminal/` | PTY, emulación VT, colores, entrada y render de la rejilla | `portable-pty`, `vt100` |
+| `ui/` | Sidebar, panel, pestaña de ventana, diálogos y widgets | `eframe` / `egui` |
+| `app.rs` | Estado de sesiones y carpetas, coordinación entre capas | `eframe` |
+| `assets.rs` / `icons.rs` | SVG rasterizados con `resvg` e iconos vectoriales propios | `resvg`, `image` |
+
+## 🛠️ Empezando
+
+### Requisitos
+
+- **Windows 10 u 11**
+- **Rust** (edición 2024; recomendado 1.85 o superior) con el toolchain `x86_64-pc-windows-msvc`
+- **Visual Studio Build Tools** con *Desktop development with C++* (enlazador de MSVC y Windows SDK)
+- Opcional: **PowerShell 7** (`pwsh`) para usar tu perfil moderno
+- Opcional: fuentes **Cascadia Mono** (incluida en Windows 11) y **FiraCode Nerd Font Mono**
+
+### Clonar y ejecutar
+
+```powershell
+git clone https://github.com/Auqui19/mitermi.git
+cd mitermi
+cargo run --release
+```
+
+El binario queda en `target\release\mitermi.exe`.
+
+> **Nota:** los iconos de IA se leen en tiempo de ejecución de `assets/icons/ai`. La app los busca
+> junto al `.exe`, en el directorio actual y en la raíz del proyecto. Si mueves el ejecutable,
+> copia la carpeta `assets` a su lado.
+
+## ⚙️ Configuración
+
+### Shell
+
+mitermi intenta lanzar `pwsh.exe` (PowerShell 7). Si no está instalado, usa `powershell.exe`.
+En ambos casos se cargan los perfiles del usuario, así que verás tu prompt y tu tema habituales.
+
+### Fuentes
+
+Al arrancar se cargan desde `C:\Windows\Fonts`:
+
+1. **Cascadia Mono** como fuente principal de la terminal.
+2. **FiraCode Nerd Font Mono** como respaldo para glifos Nerd Font (iconos del prompt).
+
+Si no están instaladas, se usa la fuente monoespaciada por defecto de egui.
+
+### Iconos de IA
+
+Añade tus SVG en `assets/icons/ai/` (por ejemplo `claude.svg`, `gemini.svg`, `opencode-dark.svg`).
+Aparecerán automáticamente en el menú que se abre al hacer clic en el icono de una sesión.
+
+## 🧭 Uso
+
+| Acción | Cómo |
+|---|---|
+| Crear sesión | Botón **Nueva sesión** |
+| Crear carpeta | Botón de carpeta junto a *Nueva sesión* |
+| Añadir sesión a una carpeta | `+` que aparece al pasar el ratón por la carpeta |
+| Renombrar sesión | **Doble clic** sobre la sesión |
+| Cambiar icono de sesión | Clic en el icono de la sesión |
+| Cerrar sesión | `×` al pasar el ratón por la sesión |
+| Plegar el sidebar | Icono de sidebar arriba a la izquierda |
+| Controles de ventana | Acerca el cursor al borde superior |
+| Enfocar la terminal | Clic dentro del panel |
+
+## 🗺️ Roadmap
+
+- [x] PTY real con ConPTY y PowerShell 7
+- [x] Emulación VT con 16/256/TrueColor y atributos de texto
+- [x] Ratón (SGR) y bracketed paste
+- [x] Sidebar con sesiones, carpetas, búsqueda y renombrado
+- [x] Iconos SVG por sesión
+- [x] Ventana sin bordes con pestaña de controles
+- [x] Icono de aplicación e icono del `.exe`
+- [ ] Scrollback con rueda del ratón
+- [ ] Selección de texto y copiar/pegar con el ratón
+- [ ] Icono de sesión → comando (`claude`, `opencode`, `gemini`…)
+- [ ] Persistencia de sesiones, carpetas y ajustes
+- [ ] Temas y configuración de apariencia
+
+## 🤝 Contribuir
+
+Las contribuciones son bienvenidas:
+
+1. Abre un *issue* para reportar errores o proponer ideas.
+2. Haz un *fork* del repositorio.
+3. Crea una rama: `git checkout -b feat/mi-mejora`.
+4. Ejecuta `cargo fmt` y `cargo clippy` antes de abrir el *pull request*.
+5. Describe claramente el cambio y, si aplica, añade capturas.
+
+## 📄 Licencia
+
+Distribuido bajo la licencia **MIT**. Consulta el archivo [LICENSE](LICENSE) para más información.
+
+---
+
+<p align="center">
+  Hecho con 🦀 Rust y ☕ por <a href="https://github.com/Auqui19">Auqui19</a>
+</p>
