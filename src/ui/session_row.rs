@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
-use eframe::egui::{self, Align2, Color32, FontId, Id, Pos2, Rect, Sense, TextureHandle, Vec2};
+use eframe::egui::{
+    self, Align2, Color32, CursorIcon, FontId, Id, Pos2, Rect, Sense, TextureHandle, Vec2,
+};
 
 use crate::icons::{Icon, draw_icon};
 use crate::models::{KindIcon, Session};
@@ -9,11 +11,14 @@ use crate::theme::*;
 // ------------------------------------------------------------- Filas -------
 
 pub struct RowOut {
+    pub rect: Rect,
     pub clicked: bool,
     pub double_clicked: bool,
     pub close_clicked: bool,
     pub icon_clicked: bool,
     pub icon_anchor: Pos2,
+    pub drag_started: bool,
+    pub dragged: bool,
 }
 
 pub fn session_row(
@@ -22,9 +27,15 @@ pub fn session_row(
     session: &Session,
     indent: f32,
     active: bool,
+    draggable: bool,
     kinds: &[KindIcon],
 ) -> RowOut {
-    let (row, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::click());
+    let sense = if draggable {
+        Sense::click_and_drag()
+    } else {
+        Sense::click()
+    };
+    let (row, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), sense);
     let p = ui.painter();
 
     if resp.hovered() || active {
@@ -70,9 +81,10 @@ pub fn session_row(
         );
     }
 
+    // Botón de cerrar sesión en la esquina superior derecha, alineado con el título.
     let close_rect = Rect::from_center_size(
-        Pos2::new(row.right() - 18.0, row.center().y),
-        Vec2::splat(18.0),
+        Pos2::new(row.right() - 16.0, row.top() + 15.0),
+        Vec2::splat(16.0),
     );
     let close_resp = ui.interact(
         close_rect,
@@ -87,17 +99,32 @@ pub fn session_row(
             p,
             ui_icons,
             Icon::Close,
-            Rect::from_center_size(close_rect.center(), Vec2::splat(10.0)),
+            Rect::from_center_size(close_rect.center(), Vec2::splat(11.0)),
             if close_resp.hovered() { TEXT } else { TEXT_DIM },
         );
     }
 
+    let dragged = draggable && resp.dragged();
+    if draggable && resp.hovered() {
+        // Mismo cursor de clic que los botones (p. ej. crear carpeta);
+        // mientras se arrastra pasa a mano cerrada.
+        let cursor = if dragged {
+            CursorIcon::Grabbing
+        } else {
+            CursorIcon::PointingHand
+        };
+        ui.ctx().set_cursor_icon(cursor);
+    }
+
     RowOut {
+        rect: row,
         clicked: resp.clicked(),
         double_clicked: resp.double_clicked(),
         close_clicked: close_resp.clicked(),
         icon_clicked: icon_resp.clicked(),
         icon_anchor: Pos2::new(icon_rect.left(), row.bottom() + 2.0),
+        drag_started: draggable && resp.drag_started(),
+        dragged,
     }
 }
 

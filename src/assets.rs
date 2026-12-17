@@ -28,11 +28,23 @@ const EMBEDDED_AI_ICONS: &[(&str, &str)] = &[
 ];
 
 const EMBEDDED_UI_ICONS: &[(&str, &str)] = &[
+    (
+        "caret-down",
+        include_str!("../assets/icons/ui/caret-down.svg"),
+    ),
+    (
+        "caret-right",
+        include_str!("../assets/icons/ui/caret-right.svg"),
+    ),
     ("edit", include_str!("../assets/icons/ui/edit.svg")),
+    ("folder", include_str!("../assets/icons/ui/folder.svg")),
     (
         "folder-plus",
         include_str!("../assets/icons/ui/folder-plus.svg"),
     ),
+    ("plus", include_str!("../assets/icons/ui/plus.svg")),
+    ("search", include_str!("../assets/icons/ui/search.svg")),
+    ("x", include_str!("../assets/icons/ui/x.svg")),
 ];
 
 /// Localiza `assets/icons/<kind>` junto al ejecutable, en el directorio

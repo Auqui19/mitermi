@@ -192,6 +192,9 @@ Si no están instaladas, se usa la fuente monoespaciada por defecto de egui.
 | Crear carpeta | Botón de carpeta junto a *Nueva sesión* |
 | Añadir sesión a una carpeta | `+` que aparece al pasar el ratón por la carpeta |
 | Renombrar sesión | **Doble clic** sobre la sesión |
+| Renombrar carpeta | **Doble clic** sobre el nombre de la carpeta |
+| Reordenar sesiones | Arrastra una sesión y suéltala en otra posición |
+| Mover sesión a una carpeta | Arrastra la sesión y suéltala sobre la carpeta |
 | Cambiar icono de sesión | Clic en el icono de la sesión |
 | Cerrar sesión | `×` al pasar el ratón por la sesión |
 | Plegar el sidebar | Icono de sidebar arriba a la izquierda |

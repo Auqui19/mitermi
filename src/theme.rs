@@ -17,6 +17,8 @@ pub const TEXT: Color32 = Color32::from_rgb(230, 230, 235);
 pub const TEXT_DIM: Color32 = Color32::from_rgb(158, 158, 168);
 pub const TEXT_FAINT: Color32 = Color32::from_rgb(120, 120, 130);
 pub const ICON: Color32 = Color32::from_rgb(202, 202, 212);
+/// Color de acento para el indicador de arrastre.
+pub const ACCENT: Color32 = Color32::from_rgb(110, 150, 255);
 
 pub const SIDEBAR_W: f32 = 240.0;
 /// Margen uniforme alrededor de todo el contenido.

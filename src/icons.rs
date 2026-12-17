@@ -11,6 +11,8 @@ pub enum Icon {
     Close,
     Edit,
     FolderPlus,
+    CaretDown,
+    CaretRight,
 }
 
 impl Icon {
@@ -21,9 +23,11 @@ impl Icon {
             Icon::Search => "search",
             Icon::Plus => "plus",
             Icon::Folder => "folder",
-            Icon::Close => "close",
+            Icon::Close => "x",
             Icon::Edit => "edit",
             Icon::FolderPlus => "folder-plus",
+            Icon::CaretDown => "caret-down",
+            Icon::CaretRight => "caret-right",
         }
     }
 }
@@ -105,6 +109,20 @@ fn draw_fallback_icon(p: &egui::Painter, icon: Icon, rect: Rect, color: Color32)
                 thin,
             ));
             p.line_segment([pt(-0.24, 0.26), pt(-0.12, 0.26)], thin);
+        }
+        Icon::CaretDown => {
+            p.add(Shape::convex_polygon(
+                vec![pt(-0.20, -0.10), pt(0.20, -0.10), pt(0.0, 0.16)],
+                color,
+                Stroke::NONE,
+            ));
+        }
+        Icon::CaretRight => {
+            p.add(Shape::convex_polygon(
+                vec![pt(-0.10, -0.20), pt(0.16, 0.0), pt(-0.10, 0.20)],
+                color,
+                Stroke::NONE,
+            ));
         }
     }
 }

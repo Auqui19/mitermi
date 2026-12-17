@@ -8,6 +8,21 @@ use crate::terminal::Terminal;
 use crate::theme::{GAP, SIDEBAR_W, WINDOW_BG};
 use crate::ui::widgets::icon_button;
 
+/// Destino donde soltar una sesión arrastrada.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DropTarget {
+    /// Antes de `root_sessions[index]` (o al final si `index == len`).
+    Root { index: usize },
+    /// Dentro de la carpeta `folder`, antes de `sessions[index]`.
+    Folder { folder: usize, index: usize },
+}
+
+/// Estado del arrastre de una sesión en la lista.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DragState {
+    pub(crate) session_id: u64,
+}
+
 pub struct MitermiApp {
     pub(crate) keep_alive_until: f64,
     pub(crate) bar_target: Rect,
@@ -29,10 +44,17 @@ pub struct MitermiApp {
     pub(crate) rename_id: Option<u64>,
     pub(crate) rename_name: String,
     pub(crate) focus_rename_input: bool,
+    pub(crate) rename_folder: Option<usize>,
+    pub(crate) rename_folder_name: String,
+    pub(crate) focus_rename_folder_input: bool,
     pub(crate) focus_terminal: bool,
     pub(crate) aurora: Option<egui::TextureHandle>,
     pub(crate) native_frame_done: bool,
     pub(crate) sidebar_open: bool,
+    pub(crate) drag: Option<DragState>,
+    /// Fondo difuminado que se muestra detrás de los modales.
+    pub(crate) modal_blur: Option<egui::TextureHandle>,
+    pub(crate) modal_blur_slot: Option<std::sync::Arc<std::sync::Mutex<Option<egui::ColorImage>>>>,
 }
 
 impl Default for MitermiApp {
@@ -57,10 +79,16 @@ impl Default for MitermiApp {
             rename_id: None,
             rename_name: String::new(),
             focus_rename_input: false,
+            rename_folder: None,
+            rename_folder_name: String::new(),
+            focus_rename_folder_input: false,
             focus_terminal: false,
             aurora: None,
             native_frame_done: false,
             sidebar_open: true,
+            drag: None,
+            modal_blur: None,
+            modal_blur_slot: None,
         }
     }
 }
@@ -106,6 +134,60 @@ impl MitermiApp {
         self.focus_terminal = true;
         if let Some(folder) = self.folders.get_mut(folder_index) {
             folder.sessions.push(session);
+        }
+    }
+
+    /// Mueve una sesión a la raíz o a una carpeta en la posición indicada.
+    /// Mantiene el terminal y el resto del estado de la sesión intactos.
+    pub(crate) fn move_session(&mut self, id: u64, target: DropTarget) {
+        // Extrae la sesión y recuerda de dónde salió para ajustar el índice.
+        enum Origin {
+            Root(usize),
+            Folder(usize, usize),
+        }
+
+        let Some((session, origin)) = (|| {
+            if let Some(pos) = self.root_sessions.iter().position(|s| s.id == id) {
+                let session = self.root_sessions.remove(pos);
+                return Some((session, Origin::Root(pos)));
+            }
+            for (fi, folder) in self.folders.iter_mut().enumerate() {
+                if let Some(pos) = folder.sessions.iter().position(|s| s.id == id) {
+                    let session = folder.sessions.remove(pos);
+                    return Some((session, Origin::Folder(fi, pos)));
+                }
+            }
+            None
+        })() else {
+            return;
+        };
+
+        match target {
+            DropTarget::Root { index } => {
+                let mut index = index.min(self.root_sessions.len() + 1);
+                if let Origin::Root(pos) = origin {
+                    if pos < index {
+                        index -= 1;
+                    }
+                }
+                let index = index.min(self.root_sessions.len());
+                self.root_sessions.insert(index, session);
+            }
+            DropTarget::Folder { folder, index } => {
+                if let Some(f) = self.folders.get_mut(folder) {
+                    let mut index = index.min(f.sessions.len() + 1);
+                    if let Origin::Folder(origin_folder, pos) = origin {
+                        if origin_folder == folder && pos < index {
+                            index -= 1;
+                        }
+                    }
+                    let index = index.min(f.sessions.len());
+                    f.sessions.insert(index, session);
+                    f.expanded = true;
+                } else {
+                    self.root_sessions.push(session);
+                }
+            }
         }
     }
 
@@ -194,6 +276,10 @@ impl eframe::App for MitermiApp {
         let ctx = ui.ctx().clone();
         let rect = ctx.content_rect();
 
+        // Captura el fondo al pulsar el ratón para el blur de los modales.
+        crate::ui::dialogs::capture_background(self, &ctx);
+        crate::ui::dialogs::update_modal_blur(self, &ctx);
+
         // Fondo de la ventana (el marco y las esquinas los dibuja Windows).
         ui.painter().rect_filled(rect, 0.0, WINDOW_BG);
 
@@ -238,8 +324,12 @@ impl eframe::App for MitermiApp {
         }
 
         crate::ui::dialogs::icon_menu(self, &ctx);
-        crate::ui::dialogs::new_folder(self, &ctx, rect);
-        crate::ui::dialogs::rename(self, &ctx, rect);
+        if self.new_folder_open || self.rename_id.is_some() || self.rename_folder.is_some() {
+            crate::ui::dialogs::draw_modal_blur(self, &ctx);
+            crate::ui::dialogs::new_folder(self, &ctx, rect);
+            crate::ui::dialogs::rename(self, &ctx, rect);
+            crate::ui::dialogs::rename_folder(self, &ctx, rect);
+        }
 
         crate::ui::resize::resize_handles(self, &ctx);
         self.cleanup_terminals(&ctx);
