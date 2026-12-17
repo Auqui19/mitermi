@@ -100,11 +100,29 @@ src/
 | `terminal/` | PTY, emulación VT, colores, entrada y render de la rejilla | `portable-pty`, `vt100` |
 | `ui/` | Sidebar, panel, pestaña de ventana, diálogos y widgets | `eframe` / `egui` |
 | `app.rs` | Estado de sesiones y carpetas, coordinación entre capas | `eframe` |
-| `assets.rs` / `icons.rs` | SVG rasterizados con `resvg` e iconos vectoriales propios | `resvg`, `image` |
+| `assets.rs` / `icons.rs` | SVG incrustados y rasterizados con `resvg`, iconos vectoriales propios | `resvg`, `image` |
+
+Empaquetado: `installer/mitermi.iss` (instalador Inno Setup), `scripts/build-installer.ps1`
+(compila y genera el instalador en `dist/`) y `.github/workflows/release.yml` (release automática
+con instalador y ZIP portable).
 
 ## 🛠️ Empezando
 
-### Requisitos
+### Instalar en Windows (instalador)
+
+1. Descarga `mitermi-setup-0.1.0.exe` desde [Releases](https://github.com/Auqui19/mitermi/releases).
+2. Ejecútalo y sigue el asistente.
+3. Abre **mitermi** desde el menú Inicio (opcionalmente marca el acceso directo del escritorio).
+
+- Se instala por usuario en `%LOCALAPPDATA%\Programs\mitermi`, **sin pedir administrador**.
+- Se desinstala como cualquier app: **Configuración → Aplicaciones → Aplicaciones instaladas**.
+- También se publica un **ZIP portable**: un único `mitermi.exe` autocontenido, ya que los
+  iconos SVG de IA y de la interfaz van incrustados en el binario.
+
+> **Nota:** el instalador no está firmado con un certificado de código, así que SmartScreen puede
+> avisar la primera vez: pulsa **Más información → Ejecutar de todas formas**.
+
+### Requisitos (para compilar)
 
 - **Windows 10 u 11**
 - **Rust** (edición 2024; recomendado 1.85 o superior) con el toolchain `x86_64-pc-windows-msvc`
@@ -120,11 +138,23 @@ cd mitermi
 cargo run --release
 ```
 
-El binario queda en `target\release\mitermi.exe`.
+El binario queda en `target\release\mitermi.exe` y funciona por sí solo (sin carpeta `assets`).
 
-> **Nota:** los iconos de IA se leen en tiempo de ejecución de `assets/icons/ai`. La app los busca
-> junto al `.exe`, en el directorio actual y en la raíz del proyecto. Si mueves el ejecutable,
-> copia la carpeta `assets` a su lado.
+### Crear el instalador
+
+Instala [Inno Setup 6](https://jrsoftware.org/isdl.php) (`winget install --id JRSoftware.InnoSetup -e`) y ejecuta:
+
+```powershell
+.\scripts\build-installer.ps1
+```
+
+El script compila en release y genera `dist\mitermi-setup-0.1.0.exe`. El workflow
+`.github/workflows/release.yml` hace lo mismo al subir un tag `v*` y publica en GitHub Releases
+el instalador y el ZIP portable.
+
+> **Iconos extra:** los SVG de `assets/icons/ai/` (logos de IA) y `assets/icons/ui/` (iconos de la
+> interfaz) van incrustados en el ejecutable. Si quieres añadir o sobrescribir iconos sin
+> recompilar, crea esa misma carpeta junto al `.exe` y se cargarán encima.
 
 ## ⚙️ Configuración
 
@@ -142,10 +172,14 @@ Al arrancar se cargan desde `C:\Windows\Fonts`:
 
 Si no están instaladas, se usa la fuente monoespaciada por defecto de egui.
 
-### Iconos de IA
+### Iconos de IA y de interfaz
 
-Añade tus SVG en `assets/icons/ai/` (por ejemplo `claude.svg`, `gemini.svg`, `opencode-dark.svg`).
-Aparecerán automáticamente en el menú que se abre al hacer clic en el icono de una sesión.
+- **IA:** añade tus SVG en `assets/icons/ai/` (por ejemplo `claude.svg`, `gemini.svg`,
+  `opencode-dark.svg`). Aparecerán automáticamente en el menú que se abre al hacer clic en el
+  icono de una sesión.
+- **Interfaz:** los SVG de `assets/icons/ui/` (por ejemplo `edit.svg`, `folder-plus.svg`) se usan
+  para los botones y se tiñen con el color de cada estado. Si falta uno, se dibuja el icono
+  vectorial de respaldo.
 
 ## 🧭 Uso
 
@@ -170,6 +204,7 @@ Aparecerán automáticamente en el menú que se abre al hacer clic en el icono d
 - [x] Iconos SVG por sesión
 - [x] Ventana sin bordes con pestaña de controles
 - [x] Icono de aplicación e icono del `.exe`
+- [x] Instalador de Windows (Inno Setup) y assets incrustados en el binario
 - [ ] Scrollback con rueda del ratón
 - [ ] Selección de texto y copiar/pegar con el ratón
 - [ ] Icono de sesión → comando (`claude`, `opencode`, `gemini`…)

@@ -1,9 +1,39 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke, TextureOptions};
 
 use crate::models::KindIcon;
 use crate::theme::WINDOW_BG;
+
+/// Iconos incrustados en el ejecutable para que la app funcione instalada
+/// sin depender de la carpeta `assets/`.
+const EMBEDDED_AI_ICONS: &[(&str, &str)] = &[
+    (
+        "claude-ai-icon",
+        include_str!("../assets/icons/ai/claude-ai-icon.svg"),
+    ),
+    ("gemini", include_str!("../assets/icons/ai/gemini.svg")),
+    (
+        "openai_dark",
+        include_str!("../assets/icons/ai/openai_dark.svg"),
+    ),
+    (
+        "opencode-dark",
+        include_str!("../assets/icons/ai/opencode-dark.svg"),
+    ),
+    (
+        "powershell",
+        include_str!("../assets/icons/ai/powershell.svg"),
+    ),
+];
+
+const EMBEDDED_UI_ICONS: &[(&str, &str)] = &[
+    ("edit", include_str!("../assets/icons/ui/edit.svg")),
+    (
+        "folder-plus",
+        include_str!("../assets/icons/ui/folder-plus.svg"),
+    ),
+];
 
 /// Localiza `assets/icons/<kind>` junto al ejecutable, en el directorio
 /// actual o en la raíz del proyecto.
@@ -89,28 +119,41 @@ pub fn rasterize_svg(bytes: &[u8], target: u32) -> Option<egui::ColorImage> {
     ))
 }
 
+/// Devuelve los SVG incrustados en el binario y, si existe la carpeta externa
+/// `assets/icons/<kind>/`, añade o sobrescribe los que haya en ella.
+fn collect_icons(embedded: &[(&str, &str)], kind: &str) -> BTreeMap<String, String> {
+    let mut icons: BTreeMap<String, String> = embedded
+        .iter()
+        .map(|(name, svg)| (name.to_string(), svg.to_string()))
+        .collect();
+
+    if let Ok(entries) = std::fs::read_dir(icons_dir(kind)) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let is_svg = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+            if !is_svg {
+                continue;
+            }
+            let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if let Ok(raw) = std::fs::read_to_string(&path) {
+                icons.insert(stem.to_string(), raw);
+            }
+        }
+    }
+
+    icons
+}
+
 pub fn load_kind_icons(ctx: &egui::Context) -> Vec<KindIcon> {
     let mut icons = Vec::new();
-    let Ok(entries) = std::fs::read_dir(icons_dir("ai")) else {
-        return icons;
-    };
 
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let is_svg = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
-        if !is_svg {
-            continue;
-        }
-        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-            continue;
-        };
-        let Ok(bytes) = std::fs::read(&path) else {
-            continue;
-        };
-        let Some(image) = rasterize_svg(&bytes, 48) else {
+    for (stem, svg) in collect_icons(EMBEDDED_AI_ICONS, "ai") {
+        let Some(image) = rasterize_svg(svg.as_bytes(), 48) else {
             continue;
         };
         let texture = ctx.load_texture(
@@ -119,8 +162,8 @@ pub fn load_kind_icons(ctx: &egui::Context) -> Vec<KindIcon> {
             TextureOptions::LINEAR,
         );
         icons.push(KindIcon {
-            key: stem.to_string(),
-            label: pretty_kind(stem),
+            label: pretty_kind(&stem),
+            key: stem,
             texture,
         });
     }
@@ -129,29 +172,13 @@ pub fn load_kind_icons(ctx: &egui::Context) -> Vec<KindIcon> {
     icons
 }
 
-/// Carga los SVG de la interfaz desde `assets/icons/ui/`. Se rasterizan en
-/// blanco para poder teñirlos al dibujarlos con el color de cada estado.
+/// Carga los SVG de la interfaz desde `assets/icons/ui/` (y los incrustados).
+/// Se rasterizan en blanco para poder teñirlos al dibujarlos con el color de
+/// cada estado.
 pub fn load_ui_icons(ctx: &egui::Context) -> HashMap<String, egui::TextureHandle> {
     let mut icons = HashMap::new();
-    let Ok(entries) = std::fs::read_dir(icons_dir("ui")) else {
-        return icons;
-    };
 
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let is_svg = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
-        if !is_svg {
-            continue;
-        }
-        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-            continue;
-        };
-        let Ok(raw) = std::fs::read_to_string(&path) else {
-            continue;
-        };
+    for (stem, raw) in collect_icons(EMBEDDED_UI_ICONS, "ui") {
         // Los iconos usan `currentColor`; resvg necesita un color explícito.
         let white = raw.replace("currentColor", "#FFFFFF");
         let Some(image) = rasterize_svg(white.as_bytes(), 64) else {

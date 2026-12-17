@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Instalar Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Compilar instalador
+        shell: pwsh
+        run: ./scripts/build-installer.ps1
+
+      - name: Crear ZIP portable
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          New-Item -ItemType Directory -Force dist\portable | Out-Null
+          Copy-Item target\release\mitermi.exe dist\portable\
+          Copy-Item LICENSE, README.md dist\portable\
+          Compress-Archive -Path dist\portable\* -DestinationPath "dist\mitermi-$version-windows-x64.zip" -Force
+
+      - name: Publicar release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/mitermi-setup-*.exe
+            dist/mitermi-*-windows-x64.zip
