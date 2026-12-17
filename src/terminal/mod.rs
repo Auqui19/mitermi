@@ -15,10 +15,145 @@ pub struct Terminal {
     pub(crate) closed: bool,
     pub(crate) cols: u16,
     pub(crate) rows: u16,
+    /// Carpeta actual del shell, mostrada en la lista de sesiones.
+    pub(crate) cwd: Option<String>,
+    ctx: egui::Context,
 }
 
 fn nz(value: u16) -> core::num::NonZeroU16 {
     core::num::NonZeroU16::new(value.max(1)).unwrap()
+}
+
+/// Script que envuelve el prompt del usuario para que emita OSC 7 con la
+/// carpeta actual (así la lista de sesiones se actualiza al hacer `cd`).
+const PROMPT_HOOK: &str = r#"
+$global:__mitermi_orig_prompt = $function:prompt
+function global:prompt {
+    try {
+        $loc = $ExecutionContext.SessionState.Path.CurrentLocation
+        if ($loc.Provider.Name -eq 'FileSystem') {
+            $uri = ([System.Uri]$loc.ProviderPath).AbsoluteUri
+            [Console]::Write(([string][char]27) + ']7;' + $uri + [char]7)
+        }
+    } catch {}
+    if ($global:__mitermi_orig_prompt) {
+        & $global:__mitermi_orig_prompt
+    } else {
+        "PS $($loc.Path)> "
+    }
+}
+"#;
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+fn prompt_hook_command() -> String {
+    let utf16: Vec<u8> = PROMPT_HOOK
+        .encode_utf16()
+        .flat_map(|unit| unit.to_le_bytes())
+        .collect();
+    base64_encode(&utf16)
+}
+
+/// Extrae rutas de las secuencias OSC 7 (`ESC ] 7 ; file://... BEL/ST`).
+fn extract_osc7(bytes: &[u8]) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut i = 0;
+    while i + 4 <= bytes.len() {
+        if &bytes[i..i + 4] == b"\x1b]7;" {
+            let start = i + 4;
+            let mut end = start;
+            while end < bytes.len()
+                && bytes[end] != 0x07
+                && !(bytes[end] == 0x1b && end + 1 < bytes.len() && bytes[end + 1] == b'\\')
+            {
+                end += 1;
+            }
+            let terminated = end < bytes.len()
+                && (bytes[end] == 0x07
+                    || (bytes[end] == 0x1b && end + 1 < bytes.len() && bytes[end + 1] == b'\\'));
+            if terminated {
+                let uri = String::from_utf8_lossy(&bytes[start..end]);
+                if let Some(path) = osc7_to_path(&uri) {
+                    found.push(path);
+                }
+                i = end + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    found
+}
+
+fn osc7_to_path(uri: &str) -> Option<String> {
+    let rest = uri.strip_prefix("file://")?;
+    // Salta el host (vacío en `file:///C:/...`) hasta la primera `/`.
+    let slash = rest.find('/')?;
+    let raw = &rest[slash..];
+
+    // Decodifica %XX.
+    let src = raw.as_bytes();
+    let mut decoded = Vec::with_capacity(src.len());
+    let mut i = 0;
+    while i < src.len() {
+        if src[i] == b'%' && i + 2 < src.len() {
+            let hex = |b: u8| -> Option<u8> {
+                match b {
+                    b'0'..=b'9' => Some(b - b'0'),
+                    b'a'..=b'f' => Some(b - b'a' + 10),
+                    b'A'..=b'F' => Some(b - b'A' + 10),
+                    _ => None,
+                }
+            };
+            if let (Some(h), Some(l)) = (hex(src[i + 1]), hex(src[i + 2])) {
+                decoded.push((h << 4) | l);
+                i += 3;
+                continue;
+            }
+        }
+        decoded.push(src[i]);
+        i += 1;
+    }
+    let mut path = String::from_utf8_lossy(&decoded).into_owned();
+    // `/C:/ruta` -> `C:\ruta`.
+    if path.starts_with('/') {
+        let bytes = path.as_bytes();
+        if bytes.len() >= 3 && bytes[1].is_ascii_alphabetic() && bytes[2] == b':' {
+            path.remove(0);
+        }
+    }
+    let path = path.replace('/', "\\");
+    if path.is_empty() {
+        return None;
+    }
+    let trimmed = path.trim_end_matches('\\');
+    if trimmed.len() >= 2 {
+        Some(trimmed.to_string())
+    } else {
+        Some(path)
+    }
 }
 
 /// Lanza el shell dentro del PTY. Preferimos PowerShell 7 (`pwsh`),
@@ -26,10 +161,18 @@ fn nz(value: u16) -> core::num::NonZeroU16 {
 fn spawn_shell(
     slave: &Box<dyn portable_pty::SlavePty + Send>,
     program: &str,
+    cwd: Option<&std::path::Path>,
 ) -> Option<Box<dyn portable_pty::Child + Send + Sync>> {
     let mut cmd = portable_pty::CommandBuilder::new(program);
-    if let Ok(cwd) = std::env::current_dir() {
-        cmd.cwd(cwd);
+    let hook = prompt_hook_command();
+    cmd.args(["-NoExit", "-EncodedCommand", &hook]);
+    match cwd {
+        Some(dir) => cmd.cwd(dir),
+        None => {
+            if let Ok(cwd) = std::env::current_dir() {
+                cmd.cwd(cwd);
+            }
+        }
     }
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
@@ -37,7 +180,12 @@ fn spawn_shell(
 }
 
 impl Terminal {
-    pub(crate) fn spawn(ctx: egui::Context, cols: u16, rows: u16) -> Option<Self> {
+    pub(crate) fn spawn(
+        ctx: egui::Context,
+        cols: u16,
+        rows: u16,
+        cwd: Option<&std::path::Path>,
+    ) -> Option<Self> {
         use std::io::Read;
         let pty_system = portable_pty::native_pty_system();
         let size = portable_pty::PtySize {
@@ -53,9 +201,9 @@ impl Terminal {
             }
         };
 
-        let child = match spawn_shell(&pair.slave, "pwsh.exe") {
+        let child = match spawn_shell(&pair.slave, "pwsh.exe", cwd) {
             Some(child) => child,
-            None => match spawn_shell(&pair.slave, "powershell.exe") {
+            None => match spawn_shell(&pair.slave, "powershell.exe", cwd) {
                 Some(child) => child,
                 None => return None,
             },
@@ -75,6 +223,22 @@ impl Terminal {
             }
         };
         let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+        let initial_cwd = cwd
+            .map(|p| p.to_string_lossy().into_owned())
+            .or_else(|| {
+                std::env::current_dir()
+                    .ok()
+                    .map(|p| p.to_string_lossy().into_owned())
+            })
+            .map(|p| {
+                let trimmed = p.trim_end_matches('\\');
+                if trimmed.len() >= 2 {
+                    trimmed.to_string()
+                } else {
+                    p
+                }
+            });
+        let reader_ctx = ctx.clone();
 
         std::thread::spawn(move || {
             let mut buffer = [0u8; 8192];
@@ -87,7 +251,7 @@ impl Terminal {
                         if tx.send(buffer[..n].to_vec()).is_err() {
                             break;
                         }
-                        ctx.request_repaint();
+                        reader_ctx.request_repaint();
                     }
                     Err(_) => {
                         break;
@@ -105,6 +269,8 @@ impl Terminal {
             closed: false,
             cols,
             rows,
+            cwd: initial_cwd,
+            ctx,
         })
     }
 
@@ -113,6 +279,13 @@ impl Terminal {
             match self.rx.try_recv() {
                 Ok(bytes) => {
                     self.parser.process(&bytes);
+                    // OSC 7: el prompt informa de la carpeta actual.
+                    for dir in extract_osc7(&bytes) {
+                        if self.cwd.as_deref() != Some(dir.as_str()) {
+                            self.cwd = Some(dir);
+                            self.ctx.request_repaint();
+                        }
+                    }
                     // El shell pregunta por la posición del cursor (DSR 6n):
                     // hay que responder como haría una terminal real.
                     if bytes.windows(4).any(|window| window == b"\x1b[6n") {

@@ -24,38 +24,55 @@ pub fn session_row(
     active: bool,
     kinds: &[KindIcon],
 ) -> RowOut {
-    let (row, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::click());
+    let (row, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::click());
     let p = ui.painter();
 
     if resp.hovered() || active {
         p.rect_filled(row, 6.0, HOVER_BG);
     }
 
+    // Icono de sesión de 20 px, centrado verticalmente en la fila.
+    let text_left = row.left() + indent + 33.0;
+    let text_width = (row.right() - 24.0 - text_left).max(0.0);
+
     let icon_rect = Rect::from_center_size(
-        Pos2::new(row.left() + indent + 16.0, row.center().y),
-        Vec2::splat(16.0),
+        Pos2::new(row.left() + indent + 17.0, row.center().y),
+        Vec2::splat(20.0),
     );
     let icon_resp = ui.interact(
         icon_rect,
         Id::unique(("mitermi::session_kind", session.id)),
         Sense::click(),
     );
-    if icon_resp.hovered() {
-        p.rect_filled(icon_rect.expand(2.0), 5.0, HOVER_BG);
-    }
     draw_kind(p, kinds, &session.kind, icon_rect);
 
+    // Título en la primera línea.
+    let title_font = FontId::proportional(13.0);
+    let title = elide_right(p, &session.name, &title_font, text_width);
     p.text(
-        Pos2::new(row.left() + indent + 34.0, row.center().y),
+        Pos2::new(text_left, row.top() + 15.0),
         Align2::LEFT_CENTER,
-        &session.name,
-        FontId::proportional(13.0),
+        title,
+        title_font,
         if active { TEXT } else { TEXT_DIM },
     );
 
-    let close_rect = Rect::from_min_size(
-        Pos2::new(row.right() - 26.0, row.top() + 8.0),
-        Vec2::splat(16.0),
+    // Carpeta actual en la segunda línea, más pequeña.
+    if let Some(cwd) = session.terminal.as_ref().and_then(|t| t.cwd.as_deref()) {
+        let path_font = FontId::proportional(10.0);
+        let path = elide_left(p, cwd, &path_font, text_width);
+        p.text(
+            Pos2::new(text_left, row.top() + 32.0),
+            Align2::LEFT_CENTER,
+            path,
+            path_font,
+            if active { TEXT_DIM } else { TEXT_FAINT },
+        );
+    }
+
+    let close_rect = Rect::from_center_size(
+        Pos2::new(row.right() - 18.0, row.center().y),
+        Vec2::splat(18.0),
     );
     let close_resp = ui.interact(
         close_rect,
@@ -81,6 +98,66 @@ pub fn session_row(
         close_clicked: close_resp.clicked(),
         icon_clicked: icon_resp.clicked(),
         icon_anchor: Pos2::new(icon_rect.left(), row.bottom() + 2.0),
+    }
+}
+
+/// Recorta el final del texto con `…` si no cabe en `max_w`.
+fn elide_right(p: &egui::Painter, text: &str, font: &FontId, max_w: f32) -> String {
+    let fits = |s: &str| {
+        p.layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE)
+            .size()
+            .x
+            <= max_w
+    };
+    if fits(text) {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut lo = 0usize;
+    let mut hi = chars.len();
+    while lo < hi {
+        let mid = (lo + hi + 1) / 2;
+        let candidate: String = chars[..mid].iter().collect::<String>() + "…";
+        if fits(&candidate) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    if lo == 0 {
+        "…".to_string()
+    } else {
+        chars[..lo].iter().collect::<String>() + "…"
+    }
+}
+
+/// Recorta el inicio del texto con `…` (para que se vea el final de la ruta).
+fn elide_left(p: &egui::Painter, text: &str, font: &FontId, max_w: f32) -> String {
+    let fits = |s: &str| {
+        p.layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE)
+            .size()
+            .x
+            <= max_w
+    };
+    if fits(text) {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut lo = 0usize;
+    let mut hi = chars.len();
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        let candidate = format!("…{}", chars[mid..].iter().collect::<String>());
+        if fits(&candidate) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    if lo >= chars.len() {
+        "…".to_string()
+    } else {
+        format!("…{}", chars[lo..].iter().collect::<String>())
     }
 }
 

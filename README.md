@@ -49,7 +49,7 @@ pensada para organizar sesiones de terminal y herramientas de IA en un solo luga
 - **Redimensionado real**: al cambiar la ventana o plegar el sidebar, el PTY se redimensiona y el shell se entera.
 
 ### Interfaz
-- **Sidebar de sesiones**: crea sesiones, organízalas en **carpetas**, fíltralas con el buscador y renómbralas con doble clic.
+- **Sidebar de sesiones**: crea sesiones, organízalas en **carpetas**, fíltralas con el buscador y renómbralas con doble clic. Cada sesión muestra debajo de su título la carpeta actual, que se actualiza al hacer `cd`.
 - **Icono por sesión**: elige entre los SVG disponibles en `assets/icons/ai/`; por defecto PowerShell.
 - **Sesión activa resaltada** y cierre con `×`; al cerrar la última sesión, la app se cierra.
 - **Arranque directo**: al abrir mitermi se crea automáticamente una sesión.
@@ -115,6 +115,8 @@ con instalador y ZIP portable).
 3. Abre **mitermi** desde el menú Inicio (opcionalmente marca el acceso directo del escritorio).
 
 - Se instala por usuario en `%LOCALAPPDATA%\Programs\mitermi`, **sin pedir administrador**.
+- Añade **«Abrir en mitermi»** al menú contextual de carpetas y unidades (casilla marcada por
+  defecto en el instalador). En Windows 11 aparece en **Mostrar más opciones**.
 - Se desinstala como cualquier app: **Configuración → Aplicaciones → Aplicaciones instaladas**.
 - También se publica un **ZIP portable**: un único `mitermi.exe` autocontenido, ya que los
   iconos SVG de IA y de la interfaz van incrustados en el binario.
@@ -195,6 +197,7 @@ Si no están instaladas, se usa la fuente monoespaciada por defecto de egui.
 | Plegar el sidebar | Icono de sidebar arriba a la izquierda |
 | Controles de ventana | Acerca el cursor al borde superior |
 | Enfocar la terminal | Clic dentro del panel |
+| Abrir mitermi en una carpeta | Clic derecho sobre la carpeta → **Abrir en mitermi** (Windows 11: *Mostrar más opciones*) |
 
 ## 🗺️ Roadmap
 

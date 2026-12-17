@@ -19,6 +19,8 @@ pub struct MitermiApp {
     pub(crate) next_session_no: u64,
     pub(crate) kinds: Vec<KindIcon>,
     pub(crate) ui_icons: HashMap<String, egui::TextureHandle>,
+    /// Carpeta inicial recibida por línea de comandos (menú contextual).
+    pub(crate) start_dir: Option<std::path::PathBuf>,
     pub(crate) icon_menu: Option<(u64, Pos2)>,
     pub(crate) menu_just_opened: bool,
     pub(crate) new_folder_open: bool,
@@ -46,6 +48,7 @@ impl Default for MitermiApp {
             next_session_no: 1,
             kinds: Vec::new(),
             ui_icons: HashMap::new(),
+            start_dir: None,
             icon_menu: None,
             menu_just_opened: false,
             new_folder_open: false,
@@ -86,7 +89,7 @@ impl MitermiApp {
             id: self.next_id,
             name: format!("Sesión {}", number),
             kind: self.default_kind(),
-            terminal: Terminal::spawn(ctx.clone(), 100, 30),
+            terminal: Terminal::spawn(ctx.clone(), 100, 30, self.start_dir.as_deref()),
         }
     }
 

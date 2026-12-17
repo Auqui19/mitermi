@@ -12,6 +12,20 @@ mod ui;
 
 use eframe::egui;
 
+/// Carpeta recibida como argumento (`mitermi.exe "C:\ruta"`), usada por el
+/// acceso «Abrir en mitermi» del menú contextual. Si es un archivo, usa su
+/// carpeta padre.
+fn launch_dir() -> Option<std::path::PathBuf> {
+    let arg = std::env::args_os().nth(1)?;
+    let path = std::path::PathBuf::from(arg);
+    let dir = if path.is_file() {
+        path.parent()?.to_path_buf()
+    } else {
+        path
+    };
+    dir.is_dir().then_some(dir)
+}
+
 fn main() -> eframe::Result<()> {
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1200.0, 700.0])
@@ -30,10 +44,12 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
+    let start_dir = launch_dir();
+
     eframe::run_native(
         "mitermi",
         options,
-        Box::new(|cc| {
+        Box::new(move |cc| {
             let mut visuals = egui::Visuals::dark();
             visuals.panel_fill = theme::WINDOW_BG;
             visuals.override_text_color = Some(theme::TEXT);
@@ -46,6 +62,7 @@ fn main() -> eframe::Result<()> {
             let mut app = app::MitermiApp {
                 kinds,
                 ui_icons,
+                start_dir,
                 ..Default::default()
             };
             app.add_root_session(&cc.egui_ctx);
