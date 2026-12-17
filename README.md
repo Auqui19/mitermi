@@ -110,7 +110,7 @@ con instalador y ZIP portable).
 
 ### Instalar en Windows (instalador)
 
-1. Descarga `mitermi-setup-0.1.0.exe` desde [Releases](https://github.com/Auqui19/mitermi/releases).
+1. Descarga el instalador `mitermi-setup-<versión>.exe` desde [Releases](https://github.com/Auqui19/mitermi/releases).
 2. Ejecútalo y sigue el asistente.
 3. Abre **mitermi** desde el menú Inicio (opcionalmente marca el acceso directo del escritorio).
 
@@ -148,9 +148,10 @@ Instala [Inno Setup 6](https://jrsoftware.org/isdl.php) (`winget install --id JR
 .\scripts\build-installer.ps1
 ```
 
-El script compila en release y genera `dist\mitermi-setup-0.1.0.exe`. El workflow
+El script compila en release, elimina instaladores antiguos de `dist\` y genera
+`dist\mitermi-setup-<versión>.exe`, tomando la versión de `Cargo.toml`. El workflow
 `.github/workflows/release.yml` hace lo mismo al subir un tag `v*` y publica en GitHub Releases
-el instalador y el ZIP portable.
+el instalador y el ZIP portable. Recuerda subir la versión de `Cargo.toml` antes de crear un tag.
 
 > **Iconos extra:** los SVG de `assets/icons/ai/` (logos de IA) y `assets/icons/ui/` (iconos de la
 > interfaz) van incrustados en el ejecutable. Si quieres añadir o sobrescribir iconos sin

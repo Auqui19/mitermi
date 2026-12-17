@@ -44,5 +44,14 @@ if (-not (Test-Path $installer)) {
     throw "No se generó el instalador esperado: $installer"
 }
 
+# Limpia instaladores antiguos de dist\ (deja solo el de esta versión).
+$keep = (Get-Item $installer).FullName
+Get-ChildItem (Join-Path $root "dist") -Filter "mitermi-setup-*.exe" -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -ne $keep } |
+    ForEach-Object {
+        Remove-Item $_.FullName -Force
+        Write-Host "Instalador antiguo eliminado: $($_.Name)"
+    }
+
 $size = "{0:N1} MB" -f ((Get-Item $installer).Length / 1MB)
 Write-Host "Instalador listo: $installer ($size)"
