@@ -6,6 +6,7 @@ mod branding;
 mod fonts;
 mod icons;
 mod models;
+mod storage;
 mod terminal;
 mod theme;
 mod ui;
@@ -65,7 +66,24 @@ fn main() -> eframe::Result<()> {
                 start_dir,
                 ..Default::default()
             };
-            app.add_root_session(&cc.egui_ctx);
+
+            // Restaura sesiones, carpetas y carpetas de trabajo desde SQLite.
+            if let Some(storage) = storage::Storage::open() {
+                let loaded = storage.load();
+                app.root_sessions = loaded.root_sessions;
+                app.folders = loaded.folders;
+                app.work_folders = loaded.work_folders;
+                app.next_id = loaded.next_session_id.saturating_sub(1);
+                app.next_persist_id = loaded.next_persist_id;
+                app.storage = Some(storage);
+                app.restore_terminals(&cc.egui_ctx);
+                app.init_next_session_no();
+            }
+
+            // Primera ejecución (sin sesiones) o apertura desde una carpeta.
+            if app.start_dir.is_some() || app.total_sessions() == 0 {
+                app.add_root_session(&cc.egui_ctx);
+            }
             Ok(Box::new(app))
         }),
     )

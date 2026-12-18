@@ -49,7 +49,9 @@ pensada para organizar sesiones de terminal y herramientas de IA en un solo luga
 - **Redimensionado real**: al cambiar la ventana o plegar el sidebar, el PTY se redimensiona y el shell se entera.
 
 ### Interfaz
-- **Sidebar de sesiones**: crea sesiones, organízalas en **carpetas**, fíltralas con el buscador y renómbralas con doble clic. Cada sesión muestra debajo de su título la carpeta actual, que se actualiza al hacer `cd`.
+- **Sidebar de sesiones**: crea sesiones, organízalas en **carpetas**, fíltralas con el buscador, renómbralas con doble clic y arrástralas para reordenarlas o moverlas entre carpetas. Cada sesión muestra debajo de su título la carpeta actual, que se actualiza al hacer `cd`.
+- **Folders de trabajo**: agrupa sesiones (nombre, icono y carpeta de proyecto) en un folder; al hacer clic en él se abre como una **carpeta** en la lista principal con todas sus sesiones dentro.
+- **Persistencia en SQLite**: sesiones, iconos, orden, carpetas, carpetas de trabajo y última carpeta de cada sesión se guardan en `%APPDATA%\mitermi\mitermi.db` y se restauran al abrir la app.
 - **Icono por sesión**: elige entre los SVG disponibles en `assets/icons/ai/`; por defecto PowerShell.
 - **Sesión activa resaltada** y cierre con `×`; al cerrar la última sesión, la app se cierra.
 - **Arranque directo**: al abrir mitermi se crea automáticamente una sesión.
@@ -100,6 +102,7 @@ src/
 | `terminal/` | PTY, emulación VT, colores, entrada y render de la rejilla | `portable-pty`, `vt100` |
 | `ui/` | Sidebar, panel, pestaña de ventana, diálogos y widgets | `eframe` / `egui` |
 | `app.rs` | Estado de sesiones y carpetas, coordinación entre capas | `eframe` |
+| `storage.rs` | Persistencia de sesiones, carpetas y folders de trabajo | `rusqlite` (SQLite embebido) |
 | `assets.rs` / `icons.rs` | SVG incrustados y rasterizados con `resvg`, iconos vectoriales propios | `resvg`, `image` |
 
 Empaquetado: `installer/mitermi.iss` (instalador Inno Setup), `scripts/build-installer.ps1`
@@ -175,6 +178,12 @@ Al arrancar se cargan desde `C:\Windows\Fonts`:
 
 Si no están instaladas, se usa la fuente monoespaciada por defecto de egui.
 
+### Datos guardados
+
+La app guarda automáticamente su estado en `%APPDATA%\mitermi\mitermi.db` (SQLite embebido en el
+`.exe`): sesiones, nombres, iconos, orden, carpetas, folders de trabajo y la última carpeta de cada
+sesión. Para empezar de cero, cierra la app y borra ese archivo.
+
 ### Iconos de IA y de interfaz
 
 - **IA:** añade tus SVG en `assets/icons/ai/` (por ejemplo `claude.svg`, `gemini.svg`,
@@ -195,6 +204,7 @@ Si no están instaladas, se usa la fuente monoespaciada por defecto de egui.
 | Renombrar carpeta | **Doble clic** sobre el nombre de la carpeta |
 | Reordenar sesiones | Arrastra una sesión y suéltala en otra posición |
 | Mover sesión a una carpeta | Arrastra la sesión y suéltala sobre la carpeta |
+| Folders de trabajo | Botón **Folder de trabajo** al final del sidebar → crear/editar y hacer clic para abrir sus sesiones |
 | Cambiar icono de sesión | Clic en el icono de la sesión |
 | Cerrar sesión | `×` al pasar el ratón por la sesión |
 | Plegar el sidebar | Icono de sidebar arriba a la izquierda |
@@ -215,7 +225,8 @@ Si no están instaladas, se usa la fuente monoespaciada por defecto de egui.
 - [ ] Scrollback con rueda del ratón
 - [ ] Selección de texto y copiar/pegar con el ratón
 - [ ] Icono de sesión → comando (`claude`, `opencode`, `gemini`…)
-- [ ] Persistencia de sesiones, carpetas y ajustes
+- [x] Persistencia en SQLite de sesiones, carpetas, iconos y folders de trabajo
+- [ ] Persistencia de ajustes (ventana, tema)
 - [ ] Temas y configuración de apariencia
 
 ## 🤝 Contribuir

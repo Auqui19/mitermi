@@ -3,7 +3,10 @@ use std::collections::HashMap;
 use eframe::egui::{self, Id, Order, Pos2, Rect, Vec2, ViewportCommand};
 
 use crate::icons::Icon;
-use crate::models::{Folder, KindIcon, Session};
+use crate::models::{
+    Folder, KindIcon, Session, WorkDraft, WorkFolder, WorkSession, WorkSessionDraft,
+};
+use crate::storage::Storage;
 use crate::terminal::Terminal;
 use crate::theme::{GAP, SIDEBAR_W, WINDOW_BG};
 use crate::ui::widgets::icon_button;
@@ -55,6 +58,17 @@ pub struct MitermiApp {
     /// Fondo difuminado que se muestra detrás de los modales.
     pub(crate) modal_blur: Option<egui::TextureHandle>,
     pub(crate) modal_blur_slot: Option<std::sync::Arc<std::sync::Mutex<Option<egui::ColorImage>>>>,
+    /// Persistencia SQLite (si se pudo abrir la base de datos).
+    pub(crate) storage: Option<Storage>,
+    /// Hay cambios pendientes de guardar en SQLite.
+    pub(crate) dirty: bool,
+    /// Siguiente id para carpetas y carpetas/sesiones de trabajo.
+    pub(crate) next_persist_id: i64,
+    /// Carpetas de trabajo (grupos de sesiones listas para abrir).
+    pub(crate) work_folders: Vec<WorkFolder>,
+    pub(crate) work_folders_open: bool,
+    pub(crate) work_draft: Option<WorkDraft>,
+    pub(crate) work_icon_menu: Option<(usize, Pos2)>,
 }
 
 impl Default for MitermiApp {
@@ -89,6 +103,13 @@ impl Default for MitermiApp {
             drag: None,
             modal_blur: None,
             modal_blur_slot: None,
+            storage: None,
+            dirty: false,
+            next_persist_id: 1,
+            work_folders: Vec::new(),
+            work_folders_open: false,
+            work_draft: None,
+            work_icon_menu: None,
         }
     }
 }
@@ -98,7 +119,7 @@ impl MitermiApp {
         self.root_sessions.len() + self.folders.iter().map(|f| f.sessions.len()).sum::<usize>()
     }
 
-    fn default_kind(&self) -> String {
+    pub(crate) fn default_kind(&self) -> String {
         if self.kinds.iter().any(|k| k.key == "powershell") {
             "powershell".to_string()
         } else {
@@ -109,15 +130,27 @@ impl MitermiApp {
         }
     }
 
+    pub(crate) fn alloc_persist_id(&mut self) -> i64 {
+        let id = self.next_persist_id;
+        self.next_persist_id += 1;
+        id
+    }
+
     fn make_session(&mut self, ctx: &egui::Context) -> Session {
         let number = self.next_session_no;
         self.next_session_no += 1;
         self.next_id += 1;
+        let spawn_cwd = self
+            .start_dir
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned());
         Session {
             id: self.next_id,
             name: format!("Sesión {}", number),
             kind: self.default_kind(),
             terminal: Terminal::spawn(ctx.clone(), 100, 30, self.start_dir.as_deref()),
+            work_session_id: None,
+            spawn_cwd,
         }
     }
 
@@ -126,6 +159,7 @@ impl MitermiApp {
         self.active = Some(session.id);
         self.focus_terminal = true;
         self.root_sessions.push(session);
+        self.dirty = true;
     }
 
     pub(crate) fn add_session_in(&mut self, folder_index: usize, ctx: &egui::Context) {
@@ -135,6 +169,62 @@ impl MitermiApp {
         if let Some(folder) = self.folders.get_mut(folder_index) {
             folder.sessions.push(session);
         }
+        self.dirty = true;
+    }
+
+    pub(crate) fn add_folder(&mut self, name: String) {
+        let id = self.alloc_persist_id();
+        self.folders.push(Folder {
+            id,
+            name,
+            expanded: true,
+            sessions: Vec::new(),
+            work_folder_id: None,
+        });
+        self.dirty = true;
+    }
+
+    /// Crea los terminales de las sesiones restauradas desde SQLite.
+    pub(crate) fn restore_terminals(&mut self, ctx: &egui::Context) {
+        let spawn = |session: &mut Session| {
+            if session.terminal.is_none() {
+                let cwd = session.spawn_cwd.clone();
+                session.terminal = Terminal::spawn(
+                    ctx.clone(),
+                    100,
+                    30,
+                    cwd.as_deref().map(std::path::Path::new),
+                );
+            }
+        };
+        for session in &mut self.root_sessions {
+            spawn(session);
+        }
+        for folder in &mut self.folders {
+            for session in &mut folder.sessions {
+                spawn(session);
+            }
+        }
+        if self.active.is_none() {
+            self.active = self.first_session_id();
+        }
+    }
+
+    /// Calcula el siguiente número para nuevas sesiones «Sesión N».
+    pub(crate) fn init_next_session_no(&mut self) {
+        let mut max = 0u64;
+        let all = self
+            .root_sessions
+            .iter()
+            .chain(self.folders.iter().flat_map(|f| f.sessions.iter()));
+        for session in all {
+            if let Some(rest) = session.name.strip_prefix("Sesión ") {
+                if let Ok(n) = rest.trim().parse::<u64>() {
+                    max = max.max(n);
+                }
+            }
+        }
+        self.next_session_no = max + 1;
     }
 
     /// Mueve una sesión a la raíz o a una carpeta en la posición indicada.
@@ -189,6 +279,7 @@ impl MitermiApp {
                 }
             }
         }
+        self.dirty = true;
     }
 
     pub(crate) fn remove_session(&mut self, id: u64) {
@@ -199,6 +290,276 @@ impl MitermiApp {
         if self.active == Some(id) {
             self.active = self.first_session_id();
             self.focus_terminal = self.active.is_some();
+        }
+        self.dirty = true;
+    }
+
+    // ------------------------------------------------ Folders de trabajo ----
+
+    pub(crate) fn open_work_folders(&mut self) {
+        self.work_folders_open = true;
+        self.work_draft = None;
+        self.work_icon_menu = None;
+    }
+
+    fn new_work_session_draft(&mut self) -> WorkSessionDraft {
+        WorkSessionDraft {
+            id: None,
+            name: String::new(),
+            kind: self.default_kind(),
+            cwd: String::new(),
+        }
+    }
+
+    pub(crate) fn start_new_work_folder(&mut self) {
+        let kind = self.default_kind();
+        self.work_draft = Some(WorkDraft {
+            edit_id: None,
+            name: String::new(),
+            sessions: vec![WorkSessionDraft {
+                id: None,
+                name: String::new(),
+                kind,
+                cwd: String::new(),
+            }],
+            focus_name: true,
+        });
+        self.work_icon_menu = None;
+    }
+
+    pub(crate) fn edit_work_folder(&mut self, index: usize) {
+        let Some(wf) = self.work_folders.get(index) else {
+            return;
+        };
+        self.work_draft = Some(WorkDraft {
+            edit_id: Some(wf.id),
+            name: wf.name.clone(),
+            sessions: wf
+                .sessions
+                .iter()
+                .map(|s| WorkSessionDraft {
+                    id: Some(s.id),
+                    name: s.name.clone(),
+                    kind: s.kind.clone(),
+                    cwd: s.cwd.clone(),
+                })
+                .collect(),
+            focus_name: true,
+        });
+        self.work_icon_menu = None;
+    }
+
+    pub(crate) fn add_work_draft_session(&mut self) {
+        let draft_session = self.new_work_session_draft();
+        if let Some(draft) = self.work_draft.as_mut() {
+            draft.sessions.push(draft_session);
+        }
+    }
+
+    /// Guarda el borrador actual de carpeta de trabajo.
+    pub(crate) fn save_work_draft(&mut self) {
+        let Some(draft) = self.work_draft.take() else {
+            return;
+        };
+        let name = draft.name.trim().to_string();
+        if name.is_empty() {
+            self.work_draft = Some(draft);
+            return;
+        }
+
+        let mut sessions: Vec<WorkSession> = Vec::new();
+        for row in draft.sessions {
+            let row_name = row.name.trim().to_string();
+            if row_name.is_empty() {
+                continue;
+            }
+            let id = match row.id {
+                Some(id) => id,
+                None => self.alloc_persist_id(),
+            };
+            sessions.push(WorkSession {
+                id,
+                name: row_name,
+                kind: row.kind,
+                cwd: row.cwd.trim().to_string(),
+            });
+        }
+
+        match draft.edit_id {
+            Some(edit_id) => {
+                let folder_name = name.clone();
+                if let Some(wf) = self.work_folders.iter_mut().find(|f| f.id == edit_id) {
+                    // Las sesiones plantilla eliminadas dejan de estar vinculadas.
+                    let removed: Vec<i64> = wf
+                        .sessions
+                        .iter()
+                        .filter(|s| !sessions.iter().any(|n| n.id == s.id))
+                        .map(|s| s.id)
+                        .collect();
+                    wf.name = name;
+                    wf.sessions = sessions;
+                    if !removed.is_empty() {
+                        for session in self
+                            .root_sessions
+                            .iter_mut()
+                            .chain(self.folders.iter_mut().flat_map(|f| f.sessions.iter_mut()))
+                        {
+                            if session
+                                .work_session_id
+                                .is_some_and(|id| removed.contains(&id))
+                            {
+                                session.work_session_id = None;
+                            }
+                        }
+                    }
+                }
+                // Mantén sincronizado el nombre de la carpeta ya abierta en la lista.
+                for folder in &mut self.folders {
+                    if folder.work_folder_id == Some(edit_id) {
+                        folder.name = folder_name.clone();
+                    }
+                }
+            }
+            None => {
+                let id = self.alloc_persist_id();
+                self.work_folders.push(WorkFolder { id, name, sessions });
+            }
+        }
+        self.work_icon_menu = None;
+        self.dirty = true;
+    }
+
+    pub(crate) fn delete_work_folder(&mut self, index: usize) {
+        if index >= self.work_folders.len() {
+            return;
+        }
+        let wf = self.work_folders.remove(index);
+        let wf_id = wf.id;
+        let ids: Vec<i64> = wf.sessions.iter().map(|s| s.id).collect();
+        for folder in &mut self.folders {
+            if folder.work_folder_id == Some(wf_id) {
+                folder.work_folder_id = None;
+            }
+        }
+        for session in self
+            .root_sessions
+            .iter_mut()
+            .chain(self.folders.iter_mut().flat_map(|f| f.sessions.iter_mut()))
+        {
+            if session.work_session_id.is_some_and(|id| ids.contains(&id)) {
+                session.work_session_id = None;
+            }
+        }
+        self.dirty = true;
+    }
+
+    /// Abre el folder de trabajo como una carpeta en la lista principal con
+    /// todas sus sesiones (crea las que falten, sin duplicarlas).
+    pub(crate) fn activate_work_folder(&mut self, index: usize, ctx: &egui::Context) {
+        let Some(wf) = self.work_folders.get(index) else {
+            return;
+        };
+        if wf.sessions.is_empty() {
+            return;
+        }
+        let wf_id = wf.id;
+        let wf_name = wf.name.clone();
+        let presets: Vec<(i64, String, String, String)> = wf
+            .sessions
+            .iter()
+            .map(|s| (s.id, s.name.clone(), s.kind.clone(), s.cwd.clone()))
+            .collect();
+
+        // Reutiliza la carpeta ya abierta en la lista principal o créala.
+        let folder_index = match self
+            .folders
+            .iter()
+            .position(|f| f.work_folder_id == Some(wf_id))
+        {
+            Some(fi) => {
+                self.folders[fi].expanded = true;
+                fi
+            }
+            None => {
+                let id = self.alloc_persist_id();
+                self.folders.push(Folder {
+                    id,
+                    name: wf_name,
+                    expanded: true,
+                    sessions: Vec::new(),
+                    work_folder_id: Some(wf_id),
+                });
+                self.folders.len() - 1
+            }
+        };
+
+        let mut target: Option<u64> = None;
+        for (ws_id, name, kind, cwd) in presets {
+            let existing = self
+                .root_sessions
+                .iter()
+                .chain(self.folders.iter().flat_map(|f| f.sessions.iter()))
+                .find(|s| s.work_session_id == Some(ws_id))
+                .map(|s| s.id);
+
+            if let Some(id) = existing {
+                // Si la sesión estaba suelta o en otra carpeta, muévela a esta.
+                let in_folder = self.folders[folder_index]
+                    .sessions
+                    .iter()
+                    .any(|s| s.id == id);
+                if !in_folder {
+                    let origin =
+                        if let Some(pos) = self.root_sessions.iter().position(|s| s.id == id) {
+                            Some((None, pos))
+                        } else {
+                            self.folders.iter().enumerate().find_map(|(ff, f)| {
+                                f.sessions
+                                    .iter()
+                                    .position(|s| s.id == id)
+                                    .map(|pos| (Some(ff), pos))
+                            })
+                        };
+                    if let Some((from_folder, pos)) = origin {
+                        let session = match from_folder {
+                            None => self.root_sessions.remove(pos),
+                            Some(ff) => self.folders[ff].sessions.remove(pos),
+                        };
+                        self.folders[folder_index].sessions.push(session);
+                    }
+                }
+                if target.is_none() {
+                    target = Some(id);
+                }
+                continue;
+            }
+
+            self.next_id += 1;
+            let cwd = cwd.trim().to_string();
+            let spawn_cwd = if cwd.is_empty() { None } else { Some(cwd) };
+            let session = Session {
+                id: self.next_id,
+                name,
+                kind,
+                terminal: Terminal::spawn(
+                    ctx.clone(),
+                    100,
+                    30,
+                    spawn_cwd.as_deref().map(std::path::Path::new),
+                ),
+                work_session_id: Some(ws_id),
+                spawn_cwd,
+            };
+            if target.is_none() {
+                target = Some(session.id);
+            }
+            self.folders[folder_index].sessions.push(session);
+        }
+        self.dirty = true;
+
+        if let Some(id) = target {
+            self.active = Some(id);
+            self.focus_terminal = true;
         }
     }
 
@@ -218,6 +579,9 @@ impl MitermiApp {
         for session in &mut self.root_sessions {
             if let Some(terminal) = session.terminal.as_mut() {
                 terminal.pump();
+                if terminal.take_cwd_dirty() {
+                    self.dirty = true;
+                }
                 if terminal.closed {
                     closed.push(session.id);
                 }
@@ -227,6 +591,9 @@ impl MitermiApp {
             for session in &mut folder.sessions {
                 if let Some(terminal) = session.terminal.as_mut() {
                     terminal.pump();
+                    if terminal.take_cwd_dirty() {
+                        self.dirty = true;
+                    }
                     if terminal.closed {
                         closed.push(session.id);
                     }
@@ -324,14 +691,26 @@ impl eframe::App for MitermiApp {
         }
 
         crate::ui::dialogs::icon_menu(self, &ctx);
-        if self.new_folder_open || self.rename_id.is_some() || self.rename_folder.is_some() {
+        if self.new_folder_open
+            || self.rename_id.is_some()
+            || self.rename_folder.is_some()
+            || self.work_folders_open
+        {
             crate::ui::dialogs::draw_modal_blur(self, &ctx);
             crate::ui::dialogs::new_folder(self, &ctx, rect);
             crate::ui::dialogs::rename(self, &ctx, rect);
             crate::ui::dialogs::rename_folder(self, &ctx, rect);
+            crate::ui::work_folders::modal(self, &ctx);
         }
 
         crate::ui::resize::resize_handles(self, &ctx);
         self.cleanup_terminals(&ctx);
+
+        if self.dirty {
+            self.dirty = false;
+            if let Some(storage) = self.storage.as_mut() {
+                let _ = storage.save(&self.folders, &self.root_sessions, &self.work_folders);
+            }
+        }
     }
 }

@@ -182,9 +182,10 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
     );
 
     // Listado de sesiones y carpetas (filtrado por el buscador).
+    // Deja espacio abajo para el botón «Folder de trabajo».
     let list_rect = Rect::from_min_max(
         Pos2::new(rect.left() + 8.0, field.bottom() + 12.0),
-        Pos2::new(rect.right() - 8.0, rect.bottom() - pad),
+        Pos2::new(rect.right() - 8.0, rect.bottom() - pad - 40.0),
     );
     let filter = app.search.to_lowercase();
 
@@ -606,10 +607,43 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
         }
     }
 
+    // Botón inferior: «Folder de trabajo» (sin borde ni fondo propio).
+    let footer_h = 34.0;
+    let footer_rect = Rect::from_min_max(
+        Pos2::new(rect.left() + pad, rect.bottom() - pad - footer_h),
+        Pos2::new(rect.right() - pad, rect.bottom() - pad),
+    );
+    let footer_resp = ui.interact(
+        footer_rect,
+        Id::unique("mitermi::work_folders_open"),
+        Sense::click(),
+    );
+    if footer_resp.hovered() {
+        p.rect_filled(footer_rect, 6.0, HOVER_BG);
+    }
+    p.text(
+        Pos2::new(footer_rect.left() + 10.0, footer_rect.center().y),
+        Align2::LEFT_CENTER,
+        "Folder de trabajo",
+        FontId::proportional(13.0),
+        if footer_resp.hovered() {
+            TEXT
+        } else {
+            TEXT_DIM
+        },
+    );
+    if footer_resp
+        .on_hover_cursor(CursorIcon::PointingHand)
+        .clicked()
+    {
+        app.open_work_folders();
+    }
+
     if let Some(fi) = toggle_folder {
         if let Some(folder) = app.folders.get_mut(fi) {
             folder.expanded = !folder.expanded;
         }
+        app.dirty = true;
     }
     if let Some(fi) = add_in_folder {
         app.add_session_in(fi, &ctx);

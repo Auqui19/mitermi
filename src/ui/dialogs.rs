@@ -4,7 +4,6 @@ use eframe::egui::{
 };
 
 use crate::app::MitermiApp;
-use crate::models::Folder;
 use crate::theme::{
     BTN_BG, BTN_BORDER, BTN_BORDER_HOVER, BTN_HOVER, BTN_PRESS, HOVER_BG, PANEL_BORDER, TEXT,
     TEXT_DIM, TEXT_FAINT,
@@ -19,7 +18,10 @@ use crate::ui::session_row::draw_kind;
 /// abierto. Así, al soltar y abrirse el modal, el blur ya está listo (y la
 /// captura nunca incluye el propio modal).
 pub fn capture_background(app: &mut MitermiApp, ctx: &Context) {
-    let modal_open = app.new_folder_open || app.rename_id.is_some() || app.rename_folder.is_some();
+    let modal_open = app.new_folder_open
+        || app.rename_id.is_some()
+        || app.rename_folder.is_some()
+        || app.work_folders_open;
     if modal_open || app.modal_blur_slot.is_some() {
         return;
     }
@@ -160,7 +162,7 @@ pub fn draw_modal_blur(app: &MitermiApp, ctx: &Context) {
 // ----------------------------------------------------- Widgets shadcn ----
 
 /// Tarjeta del modal: fondo oscuro, borde sutil, esquinas amplias y sombra.
-fn modal_frame() -> egui::Frame {
+pub(crate) fn modal_frame() -> egui::Frame {
     egui::Frame::NONE
         .fill(Color32::from_rgb(24, 24, 27))
         .corner_radius(12.0)
@@ -174,8 +176,7 @@ fn modal_frame() -> egui::Frame {
         })
 }
 
-/// Campo de texto estilo shadcn: 36 px de alto, fondo casi negro, borde sutil
-/// y anillo de foco.
+/// Campo de texto estilo shadcn de ancho completo.
 fn shadcn_input(
     ui: &mut egui::Ui,
     value: &mut String,
@@ -184,7 +185,20 @@ fn shadcn_input(
     id: Id,
 ) -> egui::Response {
     let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 36.0), Sense::hover());
+    shadcn_input_sized(ui, value, hint, request_focus, id, width, 36.0)
+}
+
+/// Campo de texto estilo shadcn con ancho y alto indicados.
+pub(crate) fn shadcn_input_sized(
+    ui: &mut egui::Ui,
+    value: &mut String,
+    hint: &str,
+    request_focus: bool,
+    id: Id,
+    width: f32,
+    height: f32,
+) -> egui::Response {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
     let edit_rect = rect.shrink2(Vec2::new(10.0, 0.0));
 
     let p = ui.painter_at(rect);
@@ -241,7 +255,7 @@ fn shadcn_input(
 
 /// Botón estilo shadcn: primario claro (Crear / Guardar) o secundario oscuro
 /// (Cancelar).
-fn shadcn_button(ui: &mut egui::Ui, label: &str, primary: bool, enabled: bool) -> bool {
+pub(crate) fn shadcn_button(ui: &mut egui::Ui, label: &str, primary: bool, enabled: bool) -> bool {
     let font = FontId::proportional(13.0);
     let text_w = ui
         .painter()
@@ -307,7 +321,11 @@ fn shadcn_button(ui: &mut egui::Ui, label: &str, primary: bool, enabled: bool) -
 }
 
 /// Fila de botones del pie del modal, alineada a la derecha.
-fn modal_buttons(ui: &mut egui::Ui, primary_label: &str, can_submit: bool) -> (bool, bool) {
+pub(crate) fn modal_buttons(
+    ui: &mut egui::Ui,
+    primary_label: &str,
+    can_submit: bool,
+) -> (bool, bool) {
     let mut submit = false;
     let mut cancel = false;
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -387,6 +405,7 @@ pub fn icon_menu(app: &mut MitermiApp, ctx: &Context) {
             if let Some(session) = app.session_mut(session_id) {
                 session.kind = key;
             }
+            app.dirty = true;
             close = true;
         }
         if close {
@@ -459,11 +478,7 @@ pub fn new_folder(app: &mut MitermiApp, ctx: &Context, _rect: Rect) {
     if create {
         let name = app.new_folder_name.trim().to_string();
         if !name.is_empty() {
-            app.folders.push(Folder {
-                name,
-                expanded: true,
-                sessions: Vec::new(),
-            });
+            app.add_folder(name);
             app.new_folder_open = false;
             app.new_folder_name.clear();
         }
@@ -540,6 +555,7 @@ pub fn rename(app: &mut MitermiApp, ctx: &Context, _rect: Rect) {
             if let Some(session) = app.session_mut(session_id) {
                 session.name = name;
             }
+            app.dirty = true;
             app.rename_id = None;
             app.rename_name.clear();
         }
@@ -616,6 +632,7 @@ pub fn rename_folder(app: &mut MitermiApp, ctx: &Context, _rect: Rect) {
             if let Some(folder) = app.folders.get_mut(folder_index) {
                 folder.name = name;
             }
+            app.dirty = true;
             app.rename_folder = None;
             app.rename_folder_name.clear();
         }

@@ -17,6 +17,8 @@ pub struct Terminal {
     pub(crate) rows: u16,
     /// Carpeta actual del shell, mostrada en la lista de sesiones.
     pub(crate) cwd: Option<String>,
+    /// Indica que `cwd` cambió desde la última vez que se consultó.
+    cwd_dirty: bool,
     ctx: egui::Context,
 }
 
@@ -27,6 +29,36 @@ fn nz(value: u16) -> core::num::NonZeroU16 {
 /// Script que envuelve el prompt del usuario para que emita OSC 7 con la
 /// carpeta actual (así la lista de sesiones se actualiza al hacer `cd`).
 const PROMPT_HOOK: &str = r#"
+# Carga el perfil del usuario en cola (mutex con nombre) para que varias
+# sesiones de mitermi no importen Terminal-Icons ni escriban su caché XML a
+# la vez. Si un proceso muere con el mutex tomado, Windows lo libera y el
+# siguiente lo adquiere (AbandonedMutexException).
+$__mitermi_mutex = New-Object System.Threading.Mutex($false, 'Local\mitermi_profile_load')
+$__mitermi_locked = $false
+try {
+    try {
+        [void]$__mitermi_mutex.WaitOne()
+        $__mitermi_locked = $true
+    } catch [System.Threading.AbandonedMutexException] {
+        $__mitermi_locked = $true
+    }
+    $__mitermi_profiles = @()
+    foreach ($__mitermi_prop in 'AllUsersAllHosts','AllUsersCurrentHost','CurrentUserAllHosts','CurrentUserCurrentHost') {
+        $__mitermi_val = $PROFILE.$__mitermi_prop
+        if ($__mitermi_val) { $__mitermi_profiles += $__mitermi_val }
+    }
+    $__mitermi_profiles = $__mitermi_profiles | Select-Object -Unique
+    foreach ($__mitermi_p in $__mitermi_profiles) {
+        if (Test-Path -LiteralPath $__mitermi_p) {
+            try { . $__mitermi_p } catch { Write-Error $_ }
+        }
+    }
+} finally {
+    if ($__mitermi_locked) { try { $__mitermi_mutex.ReleaseMutex() } catch {} }
+    $__mitermi_mutex.Dispose()
+}
+Remove-Variable __mitermi_mutex, __mitermi_locked, __mitermi_profiles, __mitermi_prop, __mitermi_val, __mitermi_p -ErrorAction SilentlyContinue
+
 $global:__mitermi_orig_prompt = $function:prompt
 function global:prompt {
     try {
@@ -165,10 +197,12 @@ fn spawn_shell(
 ) -> Option<Box<dyn portable_pty::Child + Send + Sync>> {
     let mut cmd = portable_pty::CommandBuilder::new(program);
     let hook = prompt_hook_command();
-    cmd.args(["-NoExit", "-EncodedCommand", &hook]);
+    // El perfil se carga dentro del hook (con mutex) para evitar condiciones
+    // de carrera entre sesiones; por eso aquí usamos -NoProfile.
+    cmd.args(["-NoProfile", "-NoExit", "-EncodedCommand", &hook]);
     match cwd {
-        Some(dir) => cmd.cwd(dir),
-        None => {
+        Some(dir) if dir.is_dir() => cmd.cwd(dir),
+        _ => {
             if let Ok(cwd) = std::env::current_dir() {
                 cmd.cwd(cwd);
             }
@@ -224,6 +258,7 @@ impl Terminal {
         };
         let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
         let initial_cwd = cwd
+            .filter(|p| p.is_dir())
             .map(|p| p.to_string_lossy().into_owned())
             .or_else(|| {
                 std::env::current_dir()
@@ -270,8 +305,13 @@ impl Terminal {
             cols,
             rows,
             cwd: initial_cwd,
+            cwd_dirty: false,
             ctx,
         })
+    }
+
+    pub(crate) fn take_cwd_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.cwd_dirty)
     }
 
     pub(crate) fn pump(&mut self) {
@@ -283,6 +323,7 @@ impl Terminal {
                     for dir in extract_osc7(&bytes) {
                         if self.cwd.as_deref() != Some(dir.as_str()) {
                             self.cwd = Some(dir);
+                            self.cwd_dirty = true;
                             self.ctx.request_repaint();
                         }
                     }
