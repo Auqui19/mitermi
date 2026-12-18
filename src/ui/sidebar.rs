@@ -173,7 +173,7 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
                 edit_rect.size(),
                 egui::TextEdit::singleline(&mut app.search)
                     .frame(egui::Frame::NONE)
-                    .font(FontId::proportional(12.5))
+                    .font(FontId::proportional(13.0))
                     .text_color(TEXT)
                     .align(Align2::LEFT_CENTER)
                     .hint_text(RichText::new("Buscar...").color(TEXT_FAINT)),
@@ -438,7 +438,7 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
                     } else {
                         "Sin resultados"
                     };
-                    ui.label(RichText::new(empty).color(TEXT_FAINT).size(12.0));
+                    ui.label(RichText::new(empty).color(TEXT_FAINT).size(13.0));
                 }
             });
     });
@@ -671,7 +671,7 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
         Pos2::new(footer_rect.right() - 10.0, footer_rect.center().y),
         Align2::RIGHT_CENTER,
         app.work_folders.len().to_string(),
-        FontId::proportional(12.0),
+        FontId::proportional(10.0),
         if footer_resp.hovered() {
             TEXT_DIM
         } else {

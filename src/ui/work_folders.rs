@@ -47,7 +47,7 @@ fn list_view(app: &mut MitermiApp, ctx: &Context) {
             ui.label(
                 RichText::new("Agrupa sesiones para abrirlas todas con un clic.")
                     .color(TEXT_DIM)
-                    .size(12.5),
+                    .size(13.0),
             );
             ui.add_space(14.0);
 
@@ -63,7 +63,7 @@ fn list_view(app: &mut MitermiApp, ctx: &Context) {
                     ui.label(
                         RichText::new("Crea uno y añade las sesiones que quieras abrir.")
                             .color(TEXT_FAINT)
-                            .size(11.5),
+                            .size(10.0),
                     );
                 });
                 ui.add_space(18.0);
@@ -96,7 +96,7 @@ fn list_view(app: &mut MitermiApp, ctx: &Context) {
                                 Pos2::new(row.left() + 40.0, row.top() + 16.0),
                                 Align2::LEFT_CENTER,
                                 &wf.name,
-                                FontId::proportional(13.5),
+                                FontId::proportional(13.0),
                                 TEXT,
                             );
                             let subtitle = if wf.sessions.is_empty() {
@@ -118,7 +118,7 @@ fn list_view(app: &mut MitermiApp, ctx: &Context) {
                                 Pos2::new(row.left() + 40.0, row.top() + 34.0),
                                 Align2::LEFT_CENTER,
                                 subtitle,
-                                FontId::proportional(10.5),
+                                FontId::proportional(10.0),
                                 TEXT_FAINT,
                             );
 
@@ -228,11 +228,11 @@ fn edit_view(app: &mut MitermiApp, ctx: &Context) {
             ui.label(
                 RichText::new("Agrupa sesiones para abrirlas todas con un clic.")
                     .color(TEXT_DIM)
-                    .size(12.5),
+                    .size(13.0),
             );
             ui.add_space(14.0);
 
-            ui.label(RichText::new("Nombre").color(TEXT_DIM).size(11.5));
+            ui.label(RichText::new("Nombre").color(TEXT_DIM).size(10.0));
             ui.add_space(4.0);
             let width = ui.available_width();
             let name_resp = shadcn_input_sized(
@@ -253,7 +253,7 @@ fn edit_view(app: &mut MitermiApp, ctx: &Context) {
             }
 
             ui.add_space(14.0);
-            ui.label(RichText::new("Sesiones").color(TEXT_DIM).size(11.5));
+            ui.label(RichText::new("Sesiones").color(TEXT_DIM).size(10.0));
             ui.add_space(6.0);
 
             egui::ScrollArea::vertical()
@@ -348,7 +348,7 @@ fn edit_view(app: &mut MitermiApp, ctx: &Context) {
                         ui.label(
                             RichText::new("Añade al menos una sesión.")
                                 .color(TEXT_FAINT)
-                                .size(11.5),
+                                .size(10.0),
                         );
                         ui.add_space(4.0);
                     }

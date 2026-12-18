@@ -57,7 +57,7 @@ pub(crate) fn kind_picker(
         ui.label(
             RichText::new(category.label())
                 .color(TEXT_FAINT)
-                .size(10.5)
+                .size(10.0)
                 .strong(),
         );
         ui.add_space(5.0);

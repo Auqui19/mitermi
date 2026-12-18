@@ -216,7 +216,7 @@ pub(crate) fn shadcn_input_sized(
                     egui::TextEdit::singleline(value)
                         .id(id)
                         .frame(egui::Frame::NONE)
-                        .font(FontId::proportional(13.5))
+                        .font(FontId::proportional(13.0))
                         .text_color(TEXT)
                         .hint_text(RichText::new(hint).color(TEXT_FAINT))
                         .align(Align2::LEFT_CENTER)
@@ -444,7 +444,7 @@ pub fn new_folder(app: &mut MitermiApp, ctx: &Context, _rect: Rect) {
             ui.label(
                 RichText::new("Ponle un nombre para organizar tus sesiones.")
                     .color(TEXT_DIM)
-                    .size(12.5),
+                    .size(13.0),
             );
             ui.add_space(14.0);
 
@@ -518,7 +518,7 @@ pub fn rename(app: &mut MitermiApp, ctx: &Context, _rect: Rect) {
             ui.label(
                 RichText::new("Escribe el nuevo nombre de la sesión.")
                     .color(TEXT_DIM)
-                    .size(12.5),
+                    .size(13.0),
             );
             ui.add_space(14.0);
 
@@ -594,7 +594,7 @@ pub fn rename_folder(app: &mut MitermiApp, ctx: &Context, _rect: Rect) {
             ui.label(
                 RichText::new("Escribe el nuevo nombre de la carpeta.")
                     .color(TEXT_DIM)
-                    .size(12.5),
+                    .size(13.0),
             );
             ui.add_space(14.0);
 
@@ -683,7 +683,7 @@ pub fn confirm_delete_folder(app: &mut MitermiApp, ctx: &Context, _rect: Rect) {
             ui.label(
                 RichText::new(format!("Se eliminará la carpeta «{folder_name}». {detail}"))
                     .color(TEXT_DIM)
-                    .size(12.5),
+                    .size(13.0),
             );
             ui.add_space(18.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
