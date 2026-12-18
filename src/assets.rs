@@ -2,17 +2,29 @@ use std::collections::{BTreeMap, HashMap};
 
 use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke, TextureOptions};
 
-use crate::models::KindIcon;
+use crate::models::{KindCategory, KindIcon};
 use crate::theme::WINDOW_BG;
 
 /// Iconos incrustados en el ejecutable para que la app funcione instalada
 /// sin depender de la carpeta `assets/`.
 const EMBEDDED_AI_ICONS: &[(&str, &str)] = &[
+    ("angular", include_str!("../assets/icons/ai/angular.svg")),
+    (
+        "astro-icon-dark",
+        include_str!("../assets/icons/ai/astro-icon-dark.svg"),
+    ),
     (
         "claude-ai-icon",
         include_str!("../assets/icons/ai/claude-ai-icon.svg"),
     ),
+    ("deepseek", include_str!("../assets/icons/ai/deepseek.svg")),
     ("gemini", include_str!("../assets/icons/ai/gemini.svg")),
+    ("git", include_str!("../assets/icons/ai/git.svg")),
+    (
+        "github_dark",
+        include_str!("../assets/icons/ai/github_dark.svg"),
+    ),
+    ("laravel", include_str!("../assets/icons/ai/laravel.svg")),
     (
         "openai_dark",
         include_str!("../assets/icons/ai/openai_dark.svg"),
@@ -25,9 +37,15 @@ const EMBEDDED_AI_ICONS: &[(&str, &str)] = &[
         "powershell",
         include_str!("../assets/icons/ai/powershell.svg"),
     ),
+    (
+        "react_dark",
+        include_str!("../assets/icons/ai/react_dark.svg"),
+    ),
+    ("vscode", include_str!("../assets/icons/ai/vscode.svg")),
 ];
 
 const EMBEDDED_UI_ICONS: &[(&str, &str)] = &[
+    ("archive", include_str!("../assets/icons/ui/archive.svg")),
     (
         "caret-down",
         include_str!("../assets/icons/ui/caret-down.svg"),
@@ -88,6 +106,30 @@ pub fn pretty_kind(key: &str) -> String {
     if lower.contains("gemini") {
         return "Gemini".to_string();
     }
+    if lower.contains("deepseek") {
+        return "DeepSeek".to_string();
+    }
+    if lower.contains("vscode") || lower.contains("vs-code") || lower.contains("visualstudio") {
+        return "VS Code".to_string();
+    }
+    if lower.contains("github") {
+        return "GitHub".to_string();
+    }
+    if lower.contains("git") {
+        return "Git".to_string();
+    }
+    if lower.contains("react") {
+        return "React".to_string();
+    }
+    if lower.contains("angular") {
+        return "Angular".to_string();
+    }
+    if lower.contains("astro") {
+        return "Astro".to_string();
+    }
+    if lower.contains("laravel") {
+        return "Laravel".to_string();
+    }
 
     let mut out = String::new();
     for (i, part) in key.split(['-', '_']).filter(|p| !p.is_empty()).enumerate() {
@@ -101,6 +143,52 @@ pub fn pretty_kind(key: &str) -> String {
         }
     }
     out
+}
+
+fn kind_category(key: &str) -> KindCategory {
+    let lower = key.to_lowercase();
+    if lower.contains("claude")
+        || lower.contains("gemini")
+        || lower.contains("openai")
+        || lower.contains("opencode")
+        || lower.contains("copilot")
+        || lower.contains("codex")
+        || lower.contains("deepseek")
+    {
+        return KindCategory::Ai;
+    }
+    const LANGUAGES: &[&str] = &[
+        "react",
+        "angular",
+        "astro",
+        "laravel",
+        "vue",
+        "svelte",
+        "next",
+        "node",
+        "python",
+        "rust",
+        "java",
+        "kotlin",
+        "swift",
+        "golang",
+        "php",
+        "ruby",
+        "csharp",
+        "cplusplus",
+        "typescript",
+        "javascript",
+        "html",
+        "css",
+        "dart",
+        "flutter",
+        "elixir",
+        "scala",
+    ];
+    if LANGUAGES.iter().any(|word| lower.contains(word)) {
+        return KindCategory::Languages;
+    }
+    KindCategory::Tools
 }
 
 pub fn rasterize_svg(bytes: &[u8], target: u32) -> Option<egui::ColorImage> {
@@ -165,18 +253,27 @@ pub fn load_kind_icons(ctx: &egui::Context) -> Vec<KindIcon> {
     let mut icons = Vec::new();
 
     for (stem, svg) in collect_icons(EMBEDDED_AI_ICONS, "ai") {
-        let Some(image) = rasterize_svg(svg.as_bytes(), 48) else {
+        let Some(image) = rasterize_svg(svg.as_bytes(), 64) else {
             continue;
+        };
+        let resolution = image.resolution();
+        let aspect = if resolution[1] > 0 {
+            resolution[0] as f32 / resolution[1] as f32
+        } else {
+            1.0
         };
         let texture = ctx.load_texture(
             format!("mitermi::kind::{stem}"),
             image,
             TextureOptions::LINEAR,
         );
+        let category = kind_category(&stem);
         icons.push(KindIcon {
             label: pretty_kind(&stem),
             key: stem,
             texture,
+            category,
+            aspect,
         });
     }
 

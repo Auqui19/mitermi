@@ -202,6 +202,7 @@ sesión. Para empezar de cero, cierra la app y borra ese archivo.
 | Añadir sesión a una carpeta | `+` que aparece al pasar el ratón por la carpeta |
 | Renombrar sesión | **Doble clic** sobre la sesión |
 | Renombrar carpeta | **Doble clic** sobre el nombre de la carpeta |
+| Eliminar carpeta | `×` en la cabecera de la carpeta → confirmar (cierra también sus sesiones) |
 | Reordenar sesiones | Arrastra una sesión y suéltala en otra posición |
 | Mover sesión a una carpeta | Arrastra la sesión y suéltala sobre la carpeta |
 | Folders de trabajo | Botón **Folder de trabajo** al final del sidebar → crear/editar y hacer clic para abrir sus sesiones |

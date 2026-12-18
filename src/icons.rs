@@ -13,6 +13,7 @@ pub enum Icon {
     FolderPlus,
     CaretDown,
     CaretRight,
+    Archive,
 }
 
 impl Icon {
@@ -28,6 +29,7 @@ impl Icon {
             Icon::FolderPlus => "folder-plus",
             Icon::CaretDown => "caret-down",
             Icon::CaretRight => "caret-right",
+            Icon::Archive => "archive",
         }
     }
 }
@@ -123,6 +125,24 @@ fn draw_fallback_icon(p: &egui::Painter, icon: Icon, rect: Rect, color: Color32)
                 color,
                 Stroke::NONE,
             ));
+        }
+        Icon::Archive => {
+            p.rect_stroke(
+                Rect::from_center_size(pt(0.0, -0.16), Vec2::new(s * 0.60, s * 0.14)),
+                s * 0.04,
+                thin,
+                StrokeKind::Inside,
+            );
+            p.add(Shape::closed_line(
+                vec![
+                    pt(-0.24, -0.06),
+                    pt(-0.24, 0.24),
+                    pt(0.24, 0.24),
+                    pt(0.24, -0.06),
+                ],
+                thin,
+            ));
+            p.line_segment([pt(-0.09, 0.09), pt(0.09, 0.09)], thin);
         }
     }
 }

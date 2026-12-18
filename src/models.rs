@@ -56,8 +56,30 @@ pub struct WorkDraft {
     pub focus_name: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum KindCategory {
+    Ai,
+    Languages,
+    Tools,
+}
+
+impl KindCategory {
+    pub const ALL: [Self; 3] = [Self::Ai, Self::Languages, Self::Tools];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            KindCategory::Ai => "AI",
+            KindCategory::Languages => "Lenguajes",
+            KindCategory::Tools => "Herramientas",
+        }
+    }
+}
+
 pub struct KindIcon {
     pub key: String,
     pub label: String,
     pub texture: TextureHandle,
+    pub category: KindCategory,
+    /// Proporción ancho/alto original del SVG para no deformarlo.
+    pub aspect: f32,
 }

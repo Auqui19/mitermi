@@ -40,9 +40,9 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
     let p = ui.painter_at(rect);
     let pad = 8.0;
 
-    // Fila superior: botón para plegar el sidebar.
-    let y0 = rect.top() + 12.0;
-    let toggle = Rect::from_min_size(Pos2::new(rect.left() + 20.0, y0), Vec2::splat(28.0));
+    // Fila superior: botón para plegar el sidebar, pegado a la esquina.
+    let y0 = rect.top() + 8.0;
+    let toggle = Rect::from_min_size(Pos2::new(rect.left() + 8.0, y0), Vec2::splat(28.0));
     if icon_button(
         ui,
         &app.ui_icons,
@@ -196,6 +196,7 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
     let mut add_in_folder: Option<usize> = None;
     let mut rename_start: Option<(u64, String)> = None;
     let mut rename_folder_start: Option<(usize, String)> = None;
+    let mut ask_delete_folder: Option<i64> = None;
     let mut shown = 0usize;
     let allow_drag = filter.is_empty();
     let mut root_slots: Vec<RootSlot> = Vec::new();
@@ -302,7 +303,16 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
                             Id::unique(("mitermi::folder_add", fi)),
                             Sense::click(),
                         );
-                        if header_resp.hovered() || plus_resp.hovered() {
+                        let del_rect = Rect::from_center_size(
+                            Pos2::new(header.right() - 40.0, cy),
+                            Vec2::splat(20.0),
+                        );
+                        let del_resp = ui.interact(
+                            del_rect,
+                            Id::unique(("mitermi::folder_delete", fi)),
+                            Sense::click(),
+                        );
+                        if header_resp.hovered() || plus_resp.hovered() || del_resp.hovered() {
                             if plus_resp.hovered() {
                                 hp.rect_filled(plus_rect, 5.0, HOVER_BG);
                             }
@@ -313,13 +323,23 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
                                 Rect::from_center_size(plus_rect.center(), Vec2::splat(12.0)),
                                 if plus_resp.hovered() { TEXT } else { TEXT_DIM },
                             );
+                            if del_resp.hovered() {
+                                hp.rect_filled(del_rect, 5.0, HOVER_BG);
+                            }
+                            draw_icon(
+                                &hp,
+                                &app.ui_icons,
+                                Icon::Close,
+                                Rect::from_center_size(del_rect.center(), Vec2::splat(12.0)),
+                                if del_resp.hovered() { DANGER } else { TEXT_DIM },
+                            );
                         }
 
                         // Doble clic sobre el nombre de la carpeta: renombrar.
                         let name_rect = Rect::from_min_max(
                             Pos2::new(header.left() + 36.0, header.top()),
                             Pos2::new(
-                                (header.right() - 34.0).max(header.left() + 36.0),
+                                (header.right() - 52.0).max(header.left() + 36.0),
                                 header.bottom(),
                             ),
                         );
@@ -329,15 +349,19 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
                                 .is_some_and(|pos| name_rect.contains(pos));
 
                         shown += 1;
-                        if plus_resp.clicked() {
-                            add_in_folder = Some(fi);
-                        }
-                        if double_name {
-                            rename_folder_start = Some((fi, folder.name.clone()));
-                            // Deshace el plegado/desplegado del primer clic.
-                            toggle_folder = Some(fi);
-                        } else if header_resp.clicked() {
-                            toggle_folder = Some(fi);
+                        if del_resp.clicked() {
+                            ask_delete_folder = Some(folder.id);
+                        } else {
+                            if plus_resp.clicked() {
+                                add_in_folder = Some(fi);
+                            }
+                            if double_name {
+                                rename_folder_start = Some((fi, folder.name.clone()));
+                                // Deshace el plegado/desplegado del primer clic.
+                                toggle_folder = Some(fi);
+                            } else if header_resp.clicked() {
+                                toggle_folder = Some(fi);
+                            }
                         }
 
                         if folder.expanded {
@@ -621,15 +645,37 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
     if footer_resp.hovered() {
         p.rect_filled(footer_rect, 6.0, HOVER_BG);
     }
+    let footer_color = if footer_resp.hovered() {
+        TEXT
+    } else {
+        TEXT_DIM
+    };
+    draw_icon(
+        &p,
+        &app.ui_icons,
+        Icon::Archive,
+        Rect::from_center_size(
+            Pos2::new(footer_rect.left() + 18.0, footer_rect.center().y),
+            Vec2::splat(15.0),
+        ),
+        footer_color,
+    );
     p.text(
-        Pos2::new(footer_rect.left() + 10.0, footer_rect.center().y),
+        Pos2::new(footer_rect.left() + 32.0, footer_rect.center().y),
         Align2::LEFT_CENTER,
         "Folder de trabajo",
         FontId::proportional(13.0),
+        footer_color,
+    );
+    p.text(
+        Pos2::new(footer_rect.right() - 10.0, footer_rect.center().y),
+        Align2::RIGHT_CENTER,
+        app.work_folders.len().to_string(),
+        FontId::proportional(12.0),
         if footer_resp.hovered() {
-            TEXT
-        } else {
             TEXT_DIM
+        } else {
+            TEXT_FAINT
         },
     );
     if footer_resp
@@ -670,5 +716,8 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
         app.rename_folder = Some(fi);
         app.rename_folder_name = name;
         app.focus_rename_folder_input = true;
+    }
+    if let Some(folder_id) = ask_delete_folder {
+        app.delete_folder_confirm = Some(folder_id);
     }
 }

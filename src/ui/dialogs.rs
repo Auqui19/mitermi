@@ -5,10 +5,10 @@ use eframe::egui::{
 
 use crate::app::MitermiApp;
 use crate::theme::{
-    BTN_BG, BTN_BORDER, BTN_BORDER_HOVER, BTN_HOVER, BTN_PRESS, HOVER_BG, PANEL_BORDER, TEXT,
-    TEXT_DIM, TEXT_FAINT,
+    BTN_BG, BTN_BORDER, BTN_BORDER_HOVER, BTN_HOVER, BTN_PRESS, DANGER, DANGER_HOVER, DANGER_PRESS,
+    PANEL_BORDER, TEXT, TEXT_DIM, TEXT_FAINT,
 };
-use crate::ui::session_row::draw_kind;
+use crate::ui::widgets::kind_picker;
 
 // ----------------------------------------------------- Widgets shadcn ----
 
@@ -21,7 +21,8 @@ pub fn capture_background(app: &mut MitermiApp, ctx: &Context) {
     let modal_open = app.new_folder_open
         || app.rename_id.is_some()
         || app.rename_folder.is_some()
-        || app.work_folders_open;
+        || app.work_folders_open
+        || app.delete_folder_confirm.is_some();
     if modal_open || app.modal_blur_slot.is_some() {
         return;
     }
@@ -340,11 +341,41 @@ pub(crate) fn modal_buttons(
     (submit, cancel)
 }
 
+/// Botón destructivo (rojo) para confirmar acciones como eliminar.
+fn danger_button(ui: &mut egui::Ui, label: &str) -> bool {
+    let font = FontId::proportional(13.0);
+    let text_w = ui
+        .painter()
+        .layout_no_wrap(label.to_string(), font.clone(), Color32::WHITE)
+        .size()
+        .x;
+    let width = (text_w + 28.0).max(76.0);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 32.0), Sense::click());
+    let bg = if resp.is_pointer_button_down_on() {
+        DANGER_PRESS
+    } else if resp.hovered() {
+        DANGER_HOVER
+    } else {
+        DANGER
+    };
+    let p = ui.painter_at(rect);
+    p.rect_filled(rect, 6.0, bg);
+    p.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        font,
+        Color32::from_rgb(250, 250, 250),
+    );
+    resp.on_hover_cursor(CursorIcon::PointingHand).clicked()
+}
+
 /// Menú para cambiar el icono (tipo de IA) de una sesión.
 pub fn icon_menu(app: &mut MitermiApp, ctx: &Context) {
     if let Some((session_id, anchor)) = app.icon_menu {
         let mut chosen: Option<String> = None;
         let mut close = false;
+        let selected_key = app.session(session_id).map(|s| s.kind.clone());
 
         let area = egui::Area::new(Id::unique("mitermi::kind_menu"))
             .order(Order::Foreground)
@@ -354,36 +385,10 @@ pub fn icon_menu(app: &mut MitermiApp, ctx: &Context) {
                     .fill(Color32::from_rgb(28, 28, 32))
                     .corner_radius(8.0)
                     .stroke(Stroke::new(1.0, PANEL_BORDER))
-                    .inner_margin(6.0)
+                    .inner_margin(8.0)
                     .show(ui, |ui| {
-                        ui.set_width(150.0);
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        for kind in &app.kinds {
-                            let (rect, resp) =
-                                ui.allocate_exact_size(Vec2::new(150.0, 28.0), Sense::click());
-                            if resp.hovered() {
-                                ui.painter().rect_filled(rect, 5.0, HOVER_BG);
-                            }
-                            draw_kind(
-                                ui.painter(),
-                                &app.kinds,
-                                &kind.key,
-                                Rect::from_center_size(
-                                    Pos2::new(rect.left() + 15.0, rect.center().y),
-                                    Vec2::splat(16.0),
-                                ),
-                            );
-                            ui.painter().text(
-                                Pos2::new(rect.left() + 30.0, rect.center().y),
-                                Align2::LEFT_CENTER,
-                                &kind.label,
-                                FontId::proportional(12.5),
-                                TEXT,
-                            );
-                            if resp.clicked() {
-                                chosen = Some(kind.key.clone());
-                            }
-                        }
+                        ui.set_width(190.0);
+                        chosen = kind_picker(ui, &app.kinds, selected_key.as_deref());
                     });
             });
 
@@ -639,5 +644,73 @@ pub fn rename_folder(app: &mut MitermiApp, ctx: &Context, _rect: Rect) {
     } else if cancel {
         app.rename_folder = None;
         app.rename_folder_name.clear();
+    }
+}
+
+/// Confirmación para eliminar una carpeta de la lista junto con sus sesiones.
+pub fn confirm_delete_folder(app: &mut MitermiApp, ctx: &Context, _rect: Rect) {
+    let Some(folder_id) = app.delete_folder_confirm else {
+        return;
+    };
+    let Some(folder) = app.folders.iter().find(|f| f.id == folder_id) else {
+        app.delete_folder_confirm = None;
+        return;
+    };
+    let folder_name = folder.name.clone();
+    let count = folder.sessions.len();
+
+    let mut confirm = false;
+    let mut cancel = false;
+
+    let modal_id = Id::unique("mitermi::delete_folder_modal");
+    let backdrop = if app.modal_blur.is_some() { 70 } else { 140 };
+    let modal = egui::Modal::new(modal_id)
+        .backdrop_color(Color32::from_black_alpha(backdrop))
+        .frame(modal_frame())
+        .show(ctx, |ui| {
+            ui.set_width(380.0);
+            ui.label(
+                RichText::new("¿Eliminar carpeta?")
+                    .color(TEXT)
+                    .size(16.0)
+                    .strong(),
+            );
+            ui.add_space(6.0);
+            let detail = if count == 0 {
+                "Esta acción no se puede deshacer.".to_string()
+            } else if count == 1 {
+                "También se cerrará 1 sesión. Esta acción no se puede deshacer.".to_string()
+            } else {
+                format!("También se cerrarán {count} sesiones. Esta acción no se puede deshacer.")
+            };
+            ui.label(
+                RichText::new(format!("Se eliminará la carpeta «{folder_name}». {detail}"))
+                    .color(TEXT_DIM)
+                    .size(12.5),
+            );
+            ui.add_space(18.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                if danger_button(ui, "Eliminar") {
+                    confirm = true;
+                }
+                if shadcn_button(ui, "Cancelar", false, true) {
+                    cancel = true;
+                }
+            });
+        });
+
+    if modal.should_close() {
+        cancel = true;
+    }
+
+    if confirm {
+        app.remove_folder_by_id(folder_id);
+        app.delete_folder_confirm = None;
+        if app.total_sessions() == 0 {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    } else if cancel {
+        app.delete_folder_confirm = None;
     }
 }

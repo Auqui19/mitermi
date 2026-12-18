@@ -19,6 +19,10 @@ pub const TEXT_FAINT: Color32 = Color32::from_rgb(120, 120, 130);
 pub const ICON: Color32 = Color32::from_rgb(202, 202, 212);
 /// Color de acento para el indicador de arrastre.
 pub const ACCENT: Color32 = Color32::from_rgb(110, 150, 255);
+/// Rojo para acciones destructivas (eliminar carpeta).
+pub const DANGER: Color32 = Color32::from_rgb(239, 68, 68);
+pub const DANGER_HOVER: Color32 = Color32::from_rgb(220, 38, 38);
+pub const DANGER_PRESS: Color32 = Color32::from_rgb(185, 28, 28);
 
 pub const SIDEBAR_W: f32 = 240.0;
 /// Margen uniforme alrededor de todo el contenido.

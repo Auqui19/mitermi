@@ -190,9 +190,19 @@ fn elide_left(p: &egui::Painter, text: &str, font: &FontId, max_w: f32) -> Strin
 
 pub fn draw_kind(p: &egui::Painter, kinds: &[KindIcon], key: &str, rect: Rect) {
     if let Some(kind) = kinds.iter().find(|k| k.key == key) {
+        // Ajusta el icono al rectángulo conservando la proporción del SVG.
+        let aspect = if kind.aspect > 0.0 { kind.aspect } else { 1.0 };
+        let mut w = rect.width();
+        let mut h = rect.height();
+        if w / h > aspect {
+            w = h * aspect;
+        } else {
+            h = w / aspect;
+        }
+        let img_rect = Rect::from_center_size(rect.center(), Vec2::new(w, h));
         p.image(
             kind.texture.id(),
-            rect,
+            img_rect,
             Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
             Color32::WHITE,
         );

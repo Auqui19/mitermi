@@ -69,6 +69,8 @@ pub struct MitermiApp {
     pub(crate) work_folders_open: bool,
     pub(crate) work_draft: Option<WorkDraft>,
     pub(crate) work_icon_menu: Option<(usize, Pos2)>,
+    /// Id de la carpeta pendiente de confirmar para eliminar.
+    pub(crate) delete_folder_confirm: Option<i64>,
 }
 
 impl Default for MitermiApp {
@@ -110,6 +112,7 @@ impl Default for MitermiApp {
             work_folders_open: false,
             work_draft: None,
             work_icon_menu: None,
+            delete_folder_confirm: None,
         }
     }
 }
@@ -280,6 +283,40 @@ impl MitermiApp {
             }
         }
         self.dirty = true;
+    }
+
+    /// Elimina una carpeta de la lista principal junto con todas sus sesiones.
+    pub(crate) fn remove_folder_by_id(&mut self, folder_id: i64) {
+        let Some(index) = self.folders.iter().position(|f| f.id == folder_id) else {
+            return;
+        };
+        let folder = self.folders.remove(index);
+        let removed_ids: Vec<u64> = folder.sessions.iter().map(|s| s.id).collect();
+        if self.active.is_some_and(|id| removed_ids.contains(&id)) {
+            self.active = self.first_session_id();
+            self.focus_terminal = self.active.is_some();
+        }
+        if self
+            .drag
+            .is_some_and(|drag| removed_ids.contains(&drag.session_id))
+        {
+            self.drag = None;
+        }
+        self.remove_drop_target_folder(index);
+        self.dirty = true;
+    }
+
+    fn remove_drop_target_folder(&mut self, _removed_index: usize) {
+        // El destino de arrastre se recalcula cada frame; solo evitamos estados
+        // colgados de menús abiertos sobre la carpeta eliminada.
+        if self.icon_menu.is_some_and(|(id, _)| {
+            self.root_sessions
+                .iter()
+                .chain(self.folders.iter().flat_map(|f| f.sessions.iter()))
+                .all(|s| s.id != id)
+        }) {
+            self.icon_menu = None;
+        }
     }
 
     pub(crate) fn remove_session(&mut self, id: u64) {
@@ -695,11 +732,13 @@ impl eframe::App for MitermiApp {
             || self.rename_id.is_some()
             || self.rename_folder.is_some()
             || self.work_folders_open
+            || self.delete_folder_confirm.is_some()
         {
             crate::ui::dialogs::draw_modal_blur(self, &ctx);
             crate::ui::dialogs::new_folder(self, &ctx, rect);
             crate::ui::dialogs::rename(self, &ctx, rect);
             crate::ui::dialogs::rename_folder(self, &ctx, rect);
+            crate::ui::dialogs::confirm_delete_folder(self, &ctx, rect);
             crate::ui::work_folders::modal(self, &ctx);
         }
 

@@ -8,7 +8,7 @@ use crate::icons::{Icon, draw_icon};
 use crate::theme::*;
 use crate::ui::dialogs::{modal_buttons, modal_frame, shadcn_button, shadcn_input_sized};
 use crate::ui::session_row::draw_kind;
-use crate::ui::widgets::icon_button;
+use crate::ui::widgets::{icon_button, kind_picker};
 
 // ---------------------------------------------- Folders de trabajo ------
 
@@ -410,6 +410,11 @@ fn kind_menu(app: &mut MitermiApp, ctx: &Context, just_opened: bool) {
     };
     let mut chosen: Option<String> = None;
     let mut close = false;
+    let selected_key = app
+        .work_draft
+        .as_ref()
+        .and_then(|draft| draft.sessions.get(row))
+        .map(|session| session.kind.clone());
     let area = egui::Area::new(Id::unique("mitermi::wf_kind_menu"))
         .order(Order::Tooltip)
         .fixed_pos(anchor)
@@ -418,36 +423,10 @@ fn kind_menu(app: &mut MitermiApp, ctx: &Context, just_opened: bool) {
                 .fill(Color32::from_rgb(28, 28, 32))
                 .corner_radius(8.0)
                 .stroke(Stroke::new(1.0, PANEL_BORDER))
-                .inner_margin(6.0)
+                .inner_margin(8.0)
                 .show(ui, |ui| {
-                    ui.set_width(150.0);
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    for kind in &app.kinds {
-                        let (rect, resp) =
-                            ui.allocate_exact_size(Vec2::new(150.0, 28.0), Sense::click());
-                        if resp.hovered() {
-                            ui.painter().rect_filled(rect, 5.0, HOVER_BG);
-                        }
-                        draw_kind(
-                            ui.painter(),
-                            &app.kinds,
-                            &kind.key,
-                            Rect::from_center_size(
-                                Pos2::new(rect.left() + 15.0, rect.center().y),
-                                Vec2::splat(16.0),
-                            ),
-                        );
-                        ui.painter().text(
-                            Pos2::new(rect.left() + 30.0, rect.center().y),
-                            Align2::LEFT_CENTER,
-                            &kind.label,
-                            FontId::proportional(12.5),
-                            TEXT,
-                        );
-                        if resp.clicked() {
-                            chosen = Some(kind.key.clone());
-                        }
-                    }
+                    ui.set_width(190.0);
+                    chosen = kind_picker(ui, &app.kinds, selected_key.as_deref());
                 });
         });
     let menu_rect = area.response.rect;
