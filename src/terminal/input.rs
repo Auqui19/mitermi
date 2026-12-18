@@ -111,79 +111,82 @@ pub fn forward_mouse(
 }
 
 pub fn handle_terminal_input(ctx: &egui::Context, term: &mut Terminal) {
-    let events = ctx.input(|i| i.events.clone());
-    let mut out: Vec<u8> = Vec::new();
+    let bracketed = term.parser.screen().bracketed_paste();
+    let mut out: Vec<u8> = Vec::with_capacity(32);
 
-    for event in events {
-        match event {
-            egui::Event::Text(text) => out.extend_from_slice(text.as_bytes()),
-            egui::Event::Paste(text) => {
-                if term.parser.screen().bracketed_paste() {
-                    out.extend_from_slice(b"\x1b[200~");
-                    out.extend_from_slice(text.as_bytes());
-                    out.extend_from_slice(b"\x1b[201~");
-                } else {
-                    out.extend_from_slice(text.as_bytes());
-                }
-            }
-            egui::Event::Key {
-                key,
-                pressed: true,
-                modifiers,
-                ..
-            } => {
-                if modifiers.ctrl || modifiers.command {
-                    if let Some(byte) = ctrl_byte(key) {
-                        out.push(byte);
+    // Se recorre la lista de eventos prestada (sin clonarla cada frame).
+    ctx.input(|i| {
+        for event in &i.events {
+            match event {
+                egui::Event::Text(text) => out.extend_from_slice(text.as_bytes()),
+                egui::Event::Paste(text) => {
+                    if bracketed {
+                        out.extend_from_slice(b"\x1b[200~");
+                        out.extend_from_slice(text.as_bytes());
+                        out.extend_from_slice(b"\x1b[201~");
+                    } else {
+                        out.extend_from_slice(text.as_bytes());
                     }
-                    continue;
                 }
-                if modifiers.alt {
-                    if let Some(letter) = key_letter(key) {
-                        out.push(0x1b);
-                        out.push(letter);
-                    }
-                    continue;
-                }
-                match key {
-                    egui::Key::Enter => out.push(b'\r'),
-                    egui::Key::Backspace => out.push(0x7f),
-                    egui::Key::Tab => {
-                        if modifiers.shift {
-                            out.extend_from_slice(b"\x1b[Z");
-                        } else {
-                            out.push(b'\t');
+                egui::Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } => {
+                    if modifiers.ctrl || modifiers.command {
+                        if let Some(byte) = ctrl_byte(*key) {
+                            out.push(byte);
                         }
+                        continue;
                     }
-                    egui::Key::Escape => out.push(0x1b),
-                    egui::Key::ArrowUp => out.extend_from_slice(b"\x1b[A"),
-                    egui::Key::ArrowDown => out.extend_from_slice(b"\x1b[B"),
-                    egui::Key::ArrowRight => out.extend_from_slice(b"\x1b[C"),
-                    egui::Key::ArrowLeft => out.extend_from_slice(b"\x1b[D"),
-                    egui::Key::Home => out.extend_from_slice(b"\x1b[H"),
-                    egui::Key::End => out.extend_from_slice(b"\x1b[F"),
-                    egui::Key::Delete => out.extend_from_slice(b"\x1b[3~"),
-                    egui::Key::Insert => out.extend_from_slice(b"\x1b[2~"),
-                    egui::Key::PageUp => out.extend_from_slice(b"\x1b[5~"),
-                    egui::Key::PageDown => out.extend_from_slice(b"\x1b[6~"),
-                    egui::Key::F1 => out.extend_from_slice(b"\x1bOP"),
-                    egui::Key::F2 => out.extend_from_slice(b"\x1bOQ"),
-                    egui::Key::F3 => out.extend_from_slice(b"\x1bOR"),
-                    egui::Key::F4 => out.extend_from_slice(b"\x1bOS"),
-                    egui::Key::F5 => out.extend_from_slice(b"\x1b[15~"),
-                    egui::Key::F6 => out.extend_from_slice(b"\x1b[17~"),
-                    egui::Key::F7 => out.extend_from_slice(b"\x1b[18~"),
-                    egui::Key::F8 => out.extend_from_slice(b"\x1b[19~"),
-                    egui::Key::F9 => out.extend_from_slice(b"\x1b[20~"),
-                    egui::Key::F10 => out.extend_from_slice(b"\x1b[21~"),
-                    egui::Key::F11 => out.extend_from_slice(b"\x1b[23~"),
-                    egui::Key::F12 => out.extend_from_slice(b"\x1b[24~"),
-                    _ => {}
+                    if modifiers.alt {
+                        if let Some(letter) = key_letter(*key) {
+                            out.push(0x1b);
+                            out.push(letter);
+                        }
+                        continue;
+                    }
+                    match key {
+                        egui::Key::Enter => out.push(b'\r'),
+                        egui::Key::Backspace => out.push(0x7f),
+                        egui::Key::Tab => {
+                            if modifiers.shift {
+                                out.extend_from_slice(b"\x1b[Z");
+                            } else {
+                                out.push(b'\t');
+                            }
+                        }
+                        egui::Key::Escape => out.push(0x1b),
+                        egui::Key::ArrowUp => out.extend_from_slice(b"\x1b[A"),
+                        egui::Key::ArrowDown => out.extend_from_slice(b"\x1b[B"),
+                        egui::Key::ArrowRight => out.extend_from_slice(b"\x1b[C"),
+                        egui::Key::ArrowLeft => out.extend_from_slice(b"\x1b[D"),
+                        egui::Key::Home => out.extend_from_slice(b"\x1b[H"),
+                        egui::Key::End => out.extend_from_slice(b"\x1b[F"),
+                        egui::Key::Delete => out.extend_from_slice(b"\x1b[3~"),
+                        egui::Key::Insert => out.extend_from_slice(b"\x1b[2~"),
+                        egui::Key::PageUp => out.extend_from_slice(b"\x1b[5~"),
+                        egui::Key::PageDown => out.extend_from_slice(b"\x1b[6~"),
+                        egui::Key::F1 => out.extend_from_slice(b"\x1bOP"),
+                        egui::Key::F2 => out.extend_from_slice(b"\x1bOQ"),
+                        egui::Key::F3 => out.extend_from_slice(b"\x1bOR"),
+                        egui::Key::F4 => out.extend_from_slice(b"\x1bOS"),
+                        egui::Key::F5 => out.extend_from_slice(b"\x1b[15~"),
+                        egui::Key::F6 => out.extend_from_slice(b"\x1b[17~"),
+                        egui::Key::F7 => out.extend_from_slice(b"\x1b[18~"),
+                        egui::Key::F8 => out.extend_from_slice(b"\x1b[19~"),
+                        egui::Key::F9 => out.extend_from_slice(b"\x1b[20~"),
+                        egui::Key::F10 => out.extend_from_slice(b"\x1b[21~"),
+                        egui::Key::F11 => out.extend_from_slice(b"\x1b[23~"),
+                        egui::Key::F12 => out.extend_from_slice(b"\x1b[24~"),
+                        _ => {}
+                    }
                 }
+                _ => {}
             }
-            _ => {}
         }
-    }
+    });
 
     if !out.is_empty() {
         term.write(&out);

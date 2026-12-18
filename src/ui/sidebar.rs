@@ -689,7 +689,6 @@ pub fn sidebar(app: &mut MitermiApp, ui: &mut egui::Ui, rect: Rect) {
         if let Some(folder) = app.folders.get_mut(fi) {
             folder.expanded = !folder.expanded;
         }
-        app.dirty = true;
     }
     if let Some(fi) = add_in_folder {
         app.add_session_in(fi, &ctx);

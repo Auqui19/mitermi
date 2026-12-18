@@ -1,5 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// Asignador mimalloc: menos fragmentación y menor uso de RAM que el
+// asignador por defecto de Windows en una app con varios hilos.
+#[global_allocator]
+static GLOBAL_ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 mod app;
 mod assets;
 mod branding;

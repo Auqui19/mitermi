@@ -157,7 +157,6 @@ impl MitermiApp {
         self.active = Some(session.id);
         self.focus_terminal = true;
         self.root_sessions.push(session);
-        self.dirty = true;
     }
 
     pub(crate) fn add_session_in(&mut self, folder_index: usize, ctx: &egui::Context) {
@@ -167,7 +166,6 @@ impl MitermiApp {
         if let Some(folder) = self.folders.get_mut(folder_index) {
             folder.sessions.push(session);
         }
-        self.dirty = true;
     }
 
     pub(crate) fn add_folder(&mut self, name: String) {
@@ -179,7 +177,6 @@ impl MitermiApp {
             sessions: Vec::new(),
             work_folder_id: None,
         });
-        self.dirty = true;
     }
 
     /// Mueve una sesión a la raíz o a una carpeta en la posición indicada.
@@ -234,7 +231,6 @@ impl MitermiApp {
                 }
             }
         }
-        self.dirty = true;
     }
 
     /// Elimina una carpeta de la lista principal junto con todas sus sesiones.
@@ -255,7 +251,6 @@ impl MitermiApp {
             self.drag = None;
         }
         self.remove_drop_target_folder(index);
-        self.dirty = true;
     }
 
     fn remove_drop_target_folder(&mut self, _removed_index: usize) {
@@ -280,7 +275,6 @@ impl MitermiApp {
             self.active = self.first_session_id();
             self.focus_terminal = self.active.is_some();
         }
-        self.dirty = true;
     }
 
     // ------------------------------------------------ Folders de trabajo ----
@@ -543,7 +537,6 @@ impl MitermiApp {
             }
             self.folders[folder_index].sessions.push(session);
         }
-        self.dirty = true;
 
         if let Some(id) = target {
             self.active = Some(id);
@@ -567,9 +560,6 @@ impl MitermiApp {
         for session in &mut self.root_sessions {
             if let Some(terminal) = session.terminal.as_mut() {
                 terminal.pump();
-                if terminal.take_cwd_dirty() {
-                    self.dirty = true;
-                }
                 if terminal.closed {
                     closed.push(session.id);
                 }
@@ -579,9 +569,6 @@ impl MitermiApp {
             for session in &mut folder.sessions {
                 if let Some(terminal) = session.terminal.as_mut() {
                     terminal.pump();
-                    if terminal.take_cwd_dirty() {
-                        self.dirty = true;
-                    }
                     if terminal.closed {
                         closed.push(session.id);
                     }

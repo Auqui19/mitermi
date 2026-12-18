@@ -410,7 +410,6 @@ pub fn icon_menu(app: &mut MitermiApp, ctx: &Context) {
             if let Some(session) = app.session_mut(session_id) {
                 session.kind = key;
             }
-            app.dirty = true;
             close = true;
         }
         if close {
@@ -560,7 +559,6 @@ pub fn rename(app: &mut MitermiApp, ctx: &Context, _rect: Rect) {
             if let Some(session) = app.session_mut(session_id) {
                 session.name = name;
             }
-            app.dirty = true;
             app.rename_id = None;
             app.rename_name.clear();
         }
@@ -637,7 +635,6 @@ pub fn rename_folder(app: &mut MitermiApp, ctx: &Context, _rect: Rect) {
             if let Some(folder) = app.folders.get_mut(folder_index) {
                 folder.name = name;
             }
-            app.dirty = true;
             app.rename_folder = None;
             app.rename_folder_name.clear();
         }

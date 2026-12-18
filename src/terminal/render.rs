@@ -64,12 +64,36 @@ pub fn draw_terminal(ui: &mut egui::Ui, term: &mut Terminal, rect: Rect, request
     let screen = term.parser.screen();
 
     for row in 0..rows {
+        // Recorta columnas vacías del final; si la fila está en blanco se
+        // evita crear el LayoutJob y la galley por completo.
+        let mut end_col = cols;
+        while end_col > 0 {
+            let Some(cell) = screen.cell(row, end_col - 1) else {
+                break;
+            };
+            if cell.is_wide_continuation() {
+                break;
+            }
+            let contents = cell.contents();
+            let visible = !contents.trim().is_empty()
+                || cell.underline()
+                || cell.inverse()
+                || cell.bgcolor() != vt100::Color::Default;
+            if visible {
+                break;
+            }
+            end_col -= 1;
+        }
+        if end_col == 0 {
+            continue;
+        }
+
         let y = text_rect.top() + row as f32 * cell_h;
         let mut job = egui::text::LayoutJob::default();
         job.wrap.max_width = f32::INFINITY;
         let mut col = 0u16;
 
-        while col < cols {
+        while col < end_col {
             let Some(cell) = screen.cell(row, col) else {
                 break;
             };
@@ -81,7 +105,7 @@ pub fn draw_terminal(ui: &mut egui::Ui, term: &mut Terminal, rect: Rect, request
 
             let start = col;
             let mut text = String::new();
-            while col < cols {
+            while col < end_col {
                 let Some(c) = screen.cell(row, col) else {
                     break;
                 };

@@ -17,8 +17,6 @@ pub struct Terminal {
     pub(crate) rows: u16,
     /// Carpeta actual del shell, mostrada en la lista de sesiones.
     pub(crate) cwd: Option<String>,
-    /// Indica que `cwd` cambió desde la última vez que se consultó.
-    cwd_dirty: bool,
     /// Acumulador de rueda del ratón (en muescas) para reenviar al shell.
     pub(crate) scroll_acc: f32,
     ctx: egui::Context,
@@ -298,7 +296,9 @@ impl Terminal {
         });
 
         Some(Self {
-            parser: vt100::Parser::new(nz(rows), nz(cols), 4000),
+            // Sin scrollback: la app no muestra historial y ahorra mucha RAM
+            // por sesión (vt100 reserva celdas para todas las líneas).
+            parser: vt100::Parser::new(nz(rows), nz(cols), 0),
             writer,
             master: pair.master,
             child,
@@ -307,14 +307,9 @@ impl Terminal {
             cols,
             rows,
             cwd: initial_cwd,
-            cwd_dirty: false,
             scroll_acc: 0.0,
             ctx,
         })
-    }
-
-    pub(crate) fn take_cwd_dirty(&mut self) -> bool {
-        std::mem::take(&mut self.cwd_dirty)
     }
 
     pub(crate) fn pump(&mut self) {
@@ -326,7 +321,6 @@ impl Terminal {
                     for dir in extract_osc7(&bytes) {
                         if self.cwd.as_deref() != Some(dir.as_str()) {
                             self.cwd = Some(dir);
-                            self.cwd_dirty = true;
                             self.ctx.request_repaint();
                         }
                     }
