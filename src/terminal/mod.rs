@@ -19,6 +19,8 @@ pub struct Terminal {
     pub(crate) cwd: Option<String>,
     /// Indica que `cwd` cambió desde la última vez que se consultó.
     cwd_dirty: bool,
+    /// Acumulador de rueda del ratón (en muescas) para reenviar al shell.
+    pub(crate) scroll_acc: f32,
     ctx: egui::Context,
 }
 
@@ -306,6 +308,7 @@ impl Terminal {
             rows,
             cwd: initial_cwd,
             cwd_dirty: false,
+            scroll_acc: 0.0,
             ctx,
         })
     }

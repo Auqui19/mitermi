@@ -2,6 +2,24 @@ use eframe::egui::{self, Pos2, Rect};
 
 use crate::terminal::Terminal;
 
+fn send_mouse(term: &mut Terminal, sgr: bool, code: u8, pressed: bool, col: u16, row: u16) {
+    if sgr {
+        let final_char = if pressed { 'M' } else { 'm' };
+        let seq = format!("\x1b[<{};{};{}{}", code, col, row, final_char);
+        term.write(seq.as_bytes());
+    } else if pressed && col < 224 && row < 224 {
+        let seq = [
+            0x1b,
+            b'[',
+            b'M',
+            32u8.saturating_add(code),
+            (32 + col) as u8,
+            (32 + row) as u8,
+        ];
+        term.write(&seq);
+    }
+}
+
 pub fn forward_mouse(
     ctx: &egui::Context,
     term: &mut Terminal,
@@ -16,6 +34,7 @@ pub fn forward_mouse(
         return;
     };
     if !text_rect.contains(pos) {
+        term.scroll_acc = 0.0;
         return;
     }
 
@@ -28,31 +47,13 @@ pub fn forward_mouse(
             + 1;
         (col, row)
     };
+    let (col, row) = to_cell(pos);
 
     let modifiers = ctx.input(|i| i.modifiers);
     let extra =
         u8::from(modifiers.shift) * 4 + u8::from(modifiers.alt) * 8 + u8::from(modifiers.ctrl) * 16;
 
     let sgr = encoding == vt100::MouseProtocolEncoding::Sgr;
-
-    let mut send = |code: u8, pressed: bool, pos: Pos2| {
-        let (col, row) = to_cell(pos);
-        if sgr {
-            let final_char = if pressed { 'M' } else { 'm' };
-            let seq = format!("\x1b[<{};{};{}{}", code, col, row, final_char);
-            term.write(seq.as_bytes());
-        } else if pressed && col < 224 && row < 224 {
-            let seq = [
-                0x1b,
-                b'[',
-                b'M',
-                32u8.saturating_add(code),
-                (32 + col) as u8,
-                (32 + row) as u8,
-            ];
-            term.write(&seq);
-        }
-    };
 
     let mut events: Vec<(u8, bool)> = Vec::new();
     ctx.input(|i| {
@@ -71,16 +72,41 @@ pub fn forward_mouse(
     });
 
     for (code, pressed) in events {
-        send(code, pressed, pos);
+        send_mouse(term, sgr, code, pressed, col, row);
     }
 
-    let scroll = ctx.input(|i| i.smooth_scroll_delta.y);
-    if scroll != 0.0 {
-        let code = if scroll > 0.0 { 64 } else { 65 };
-        send(code + extra, true, pos);
+    // Rueda: se usan los eventos reales del ratón (no el delta suavizado por
+    // frames de egui) para no inundar de eventos a apps como opencode.
+    let wheel: Vec<f32> = ctx.input(|i| {
+        i.events
+            .iter()
+            .filter_map(|event| match event {
+                egui::Event::MouseWheel { unit, delta, .. } => {
+                    let notches = match unit {
+                        egui::MouseWheelUnit::Line => delta.y,
+                        egui::MouseWheelUnit::Point => delta.y / 50.0,
+                        egui::MouseWheelUnit::Page => delta.y * 6.0,
+                    };
+                    (notches != 0.0).then_some(notches)
+                }
+                _ => None,
+            })
+            .collect()
+    });
+    for notches in wheel {
+        term.scroll_acc += notches;
+    }
+
+    let mut sent = 0;
+    while term.scroll_acc.abs() >= 1.0 && sent < 8 {
+        let up = term.scroll_acc > 0.0;
+        term.scroll_acc -= if up { 1.0 } else { -1.0 };
+        let code = if up { 64 } else { 65 };
+        send_mouse(term, sgr, code + extra, true, col, row);
         if sgr {
-            send(code + extra, false, pos);
+            send_mouse(term, sgr, code + extra, false, col, row);
         }
+        sent += 1;
     }
 }
 
