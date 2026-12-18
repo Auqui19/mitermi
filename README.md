@@ -51,7 +51,7 @@ pensada para organizar sesiones de terminal y herramientas de IA en un solo luga
 ### Interfaz
 - **Sidebar de sesiones**: crea sesiones, organízalas en **carpetas**, fíltralas con el buscador, renómbralas con doble clic y arrástralas para reordenarlas o moverlas entre carpetas. Cada sesión muestra debajo de su título la carpeta actual, que se actualiza al hacer `cd`.
 - **Folders de trabajo**: agrupa sesiones (nombre, icono y carpeta de proyecto) en un folder; al hacer clic en él se abre como una **carpeta** en la lista principal con todas sus sesiones dentro.
-- **Persistencia en SQLite**: sesiones, iconos, orden, carpetas, carpetas de trabajo y última carpeta de cada sesión se guardan en `%APPDATA%\mitermi\mitermi.db` y se restauran al abrir la app.
+- **Folders de trabajo persistentes en SQLite**: los folders de trabajo y sus sesiones plantilla se guardan en `%APPDATA%\mitermi\mitermi.db`. Las sesiones y carpetas de la lista principal no se guardan: al cerrar la app se descartan y al abrir se empieza con una sesión limpia.
 - **Icono por sesión**: elige entre los SVG disponibles en `assets/icons/ai/`; por defecto PowerShell.
 - **Sesión activa resaltada** y cierre con `×`; al cerrar la última sesión, la app se cierra.
 - **Arranque directo**: al abrir mitermi se crea automáticamente una sesión.
@@ -102,7 +102,7 @@ src/
 | `terminal/` | PTY, emulación VT, colores, entrada y render de la rejilla | `portable-pty`, `vt100` |
 | `ui/` | Sidebar, panel, pestaña de ventana, diálogos y widgets | `eframe` / `egui` |
 | `app.rs` | Estado de sesiones y carpetas, coordinación entre capas | `eframe` |
-| `storage.rs` | Persistencia de sesiones, carpetas y folders de trabajo | `rusqlite` (SQLite embebido) |
+| `storage.rs` | Persistencia de folders de trabajo y sus sesiones plantilla | `rusqlite` (SQLite embebido) |
 | `assets.rs` / `icons.rs` | SVG incrustados y rasterizados con `resvg`, iconos vectoriales propios | `resvg`, `image` |
 
 Empaquetado: `installer/mitermi.iss` (instalador Inno Setup), `scripts/build-installer.ps1`
@@ -180,9 +180,11 @@ Si no están instaladas, se usa la fuente monoespaciada por defecto de egui.
 
 ### Datos guardados
 
-La app guarda automáticamente su estado en `%APPDATA%\mitermi\mitermi.db` (SQLite embebido en el
-`.exe`): sesiones, nombres, iconos, orden, carpetas, folders de trabajo y la última carpeta de cada
-sesión. Para empezar de cero, cierra la app y borra ese archivo.
+La app guarda automáticamente en `%APPDATA%\mitermi\mitermi.db` (SQLite embebido en el `.exe`)
+**solo los folders de trabajo** y sus sesiones plantilla (nombre, icono y carpeta). Las sesiones y
+carpetas de la lista principal viven en memoria: al cerrar mitermi se descartan y la próxima vez se
+empieza con una sesión nueva. Para borrar también los folders de trabajo, cierra la app y elimina
+ese archivo.
 
 ### Iconos de IA y de interfaz
 
@@ -226,7 +228,7 @@ sesión. Para empezar de cero, cierra la app y borra ese archivo.
 - [ ] Scrollback con rueda del ratón
 - [ ] Selección de texto y copiar/pegar con el ratón
 - [ ] Icono de sesión → comando (`claude`, `opencode`, `gemini`…)
-- [x] Persistencia en SQLite de sesiones, carpetas, iconos y folders de trabajo
+- [x] Persistencia en SQLite de folders de trabajo y sus sesiones plantilla
 - [ ] Persistencia de ajustes (ventana, tema)
 - [ ] Temas y configuración de apariencia
 

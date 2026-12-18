@@ -143,17 +143,12 @@ impl MitermiApp {
         let number = self.next_session_no;
         self.next_session_no += 1;
         self.next_id += 1;
-        let spawn_cwd = self
-            .start_dir
-            .as_ref()
-            .map(|p| p.to_string_lossy().into_owned());
         Session {
             id: self.next_id,
             name: format!("Sesión {}", number),
             kind: self.default_kind(),
             terminal: Terminal::spawn(ctx.clone(), 100, 30, self.start_dir.as_deref()),
             work_session_id: None,
-            spawn_cwd,
         }
     }
 
@@ -185,49 +180,6 @@ impl MitermiApp {
             work_folder_id: None,
         });
         self.dirty = true;
-    }
-
-    /// Crea los terminales de las sesiones restauradas desde SQLite.
-    pub(crate) fn restore_terminals(&mut self, ctx: &egui::Context) {
-        let spawn = |session: &mut Session| {
-            if session.terminal.is_none() {
-                let cwd = session.spawn_cwd.clone();
-                session.terminal = Terminal::spawn(
-                    ctx.clone(),
-                    100,
-                    30,
-                    cwd.as_deref().map(std::path::Path::new),
-                );
-            }
-        };
-        for session in &mut self.root_sessions {
-            spawn(session);
-        }
-        for folder in &mut self.folders {
-            for session in &mut folder.sessions {
-                spawn(session);
-            }
-        }
-        if self.active.is_none() {
-            self.active = self.first_session_id();
-        }
-    }
-
-    /// Calcula el siguiente número para nuevas sesiones «Sesión N».
-    pub(crate) fn init_next_session_no(&mut self) {
-        let mut max = 0u64;
-        let all = self
-            .root_sessions
-            .iter()
-            .chain(self.folders.iter().flat_map(|f| f.sessions.iter()));
-        for session in all {
-            if let Some(rest) = session.name.strip_prefix("Sesión ") {
-                if let Ok(n) = rest.trim().parse::<u64>() {
-                    max = max.max(n);
-                }
-            }
-        }
-        self.next_session_no = max + 1;
     }
 
     /// Mueve una sesión a la raíz o a una carpeta en la posición indicada.
@@ -585,7 +537,6 @@ impl MitermiApp {
                     spawn_cwd.as_deref().map(std::path::Path::new),
                 ),
                 work_session_id: Some(ws_id),
-                spawn_cwd,
             };
             if target.is_none() {
                 target = Some(session.id);
@@ -748,7 +699,7 @@ impl eframe::App for MitermiApp {
         if self.dirty {
             self.dirty = false;
             if let Some(storage) = self.storage.as_mut() {
-                let _ = storage.save(&self.folders, &self.root_sessions, &self.work_folders);
+                let _ = storage.save(&self.work_folders);
             }
         }
     }

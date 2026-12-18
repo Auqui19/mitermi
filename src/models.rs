@@ -9,8 +9,6 @@ pub struct Session {
     pub terminal: Option<Terminal>,
     /// Id de la sesión plantilla de un folder de trabajo, si se creó desde uno.
     pub work_session_id: Option<i64>,
-    /// Carpeta con la que se lanzó la sesión (para restaurarla desde SQLite).
-    pub spawn_cwd: Option<String>,
 }
 
 pub struct Folder {
