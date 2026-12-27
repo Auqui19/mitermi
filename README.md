@@ -17,12 +17,12 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png" width="860" alt="Captura de mitermi ejecutando PowerShell 7" />
+  <img src="docs/screenshot.png" width="860" alt="Pantalla inicial de mitermi" />
 </p>
 
 ---
 
-## ✨ ¿Qué es mitermi?
+## ¿Qué es mitermi?
 
 **mitermi** es un emulador de terminal nativo para Windows construido íntegramente en Rust. Combina un
 pseudo-terminal real (ConPTY) con un motor de emulación VT y una interfaz propia dibujada con `egui`,
@@ -35,7 +35,7 @@ pensada para organizar sesiones de terminal y herramientas de IA en un solo luga
   (PowerShell, Claude, Gemini, OpenAI, OpenCode…).
 - 🔓 **Código abierto** bajo licencia MIT.
 
-## 🚀 Características
+## Características
 
 ### Terminal
 - **PTY real con ConPTY** (`portable-pty`): lanza PowerShell 7 (`pwsh`) y usa Windows PowerShell como alternativa.
@@ -60,15 +60,7 @@ pensada para organizar sesiones de terminal y herramientas de IA en un solo luga
 - **Redimensionado por los bordes** y **barra de título** propia.
 - **Icono de aplicación** incrustado en el `.exe` y en la ventana.
 
-## 🖼️ Captura
-
-> La captura muestra una sesión de PowerShell 7 con el perfil del usuario y el sidebar de mitermi.
-
-<p align="center">
-  <img src="docs/screenshot.png" width="860" alt="Sesión de PowerShell en mitermi" />
-</p>
-
-## 🧱 Arquitectura
+## Arquitectura
 
 mitermi separa claramente el **motor de terminal**, la **interfaz** y el **estado de la aplicación**:
 
@@ -109,7 +101,7 @@ Empaquetado: `installer/mitermi.iss` (instalador Inno Setup), `scripts/build-ins
 (compila y genera el instalador en `dist/`) y `.github/workflows/release.yml` (release automática
 con instalador y ZIP portable).
 
-## 🛠️ Empezando
+## Empezando
 
 ### Instalar en Windows (instalador)
 
@@ -162,7 +154,7 @@ el instalador y el ZIP portable. Recuerda subir la versión de `Cargo.toml` ante
 > interfaz) van incrustados en el ejecutable. Si quieres añadir o sobrescribir iconos sin
 > recompilar, crea esa misma carpeta junto al `.exe` y se cargarán encima.
 
-## ⚙️ Configuración
+## Configuración
 
 ### Shell
 
@@ -195,7 +187,7 @@ ese archivo.
   para los botones y se tiñen con el color de cada estado. Si falta uno, se dibuja el icono
   vectorial de respaldo.
 
-## 🧭 Uso
+## Uso
 
 | Acción | Cómo |
 |---|---|
@@ -215,7 +207,7 @@ ese archivo.
 | Enfocar la terminal | Clic dentro del panel |
 | Abrir mitermi en una carpeta | Clic derecho sobre la carpeta → **Abrir en mitermi** (Windows 11: *Mostrar más opciones*) |
 
-## 🗺️ Roadmap
+## Roadmap
 
 - [x] PTY real con ConPTY y PowerShell 7
 - [x] Emulación VT con 16/256/TrueColor y atributos de texto
@@ -232,7 +224,7 @@ ese archivo.
 - [ ] Persistencia de ajustes (ventana, tema)
 - [ ] Temas y configuración de apariencia
 
-## 🤝 Contribuir
+## Contribuir
 
 Las contribuciones son bienvenidas:
 
@@ -242,7 +234,7 @@ Las contribuciones son bienvenidas:
 4. Ejecuta `cargo fmt` y `cargo clippy` antes de abrir el *pull request*.
 5. Describe claramente el cambio y, si aplica, añade capturas.
 
-## 📄 Licencia
+## Licencia
 
 Distribuido bajo la licencia **MIT**. Consulta el archivo [LICENSE](LICENSE) para más información.
 
