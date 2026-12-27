@@ -9,6 +9,16 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Auqui19/mitermi/releases/latest/download/mitermi-setup-0.1.0.exe">
+    <strong>Descargar mitermi para Windows (.exe)</strong>
+  </a>
+  ·
+  <a href="https://github.com/Auqui19/mitermi/releases/latest">
+    Ver todas las descargas
+  </a>
+</p>
+
+<p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-blue?style=for-the-badge" alt="Licencia MIT" /></a>
   <img src="https://img.shields.io/badge/Rust-edition_2024-orange?style=for-the-badge&logo=rust&logoColor=white" alt="Rust 2024" />
   <img src="https://img.shields.io/badge/Windows-10_%7C_11-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows" />
