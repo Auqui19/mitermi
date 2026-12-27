@@ -134,6 +134,19 @@ pub fn handle_terminal_input(ctx: &egui::Context, term: &mut Terminal) {
                     modifiers,
                     ..
                 } => {
+                    // OpenCode y otras TUI modernas necesitan una secuencia
+                    // diferenciada para Enter con modificadores. Sin esto,
+                    // Shift+Enter llega al proceso como un Enter normal y
+                    // OpenCode envía el prompt en vez de insertar una línea.
+                    if *key == egui::Key::Enter
+                        && (modifiers.shift || modifiers.alt || modifiers.ctrl)
+                    {
+                        let modifier =
+                            enter_modifier(modifiers.shift, modifiers.alt, modifiers.ctrl);
+                        let sequence = format!("\x1b[13;{modifier}u");
+                        out.extend_from_slice(sequence.as_bytes());
+                        continue;
+                    }
                     if modifiers.ctrl || modifiers.command {
                         if let Some(byte) = ctrl_byte(*key) {
                             out.push(byte);
@@ -190,6 +203,23 @@ pub fn handle_terminal_input(ctx: &egui::Context, term: &mut Terminal) {
 
     if !out.is_empty() {
         term.write(&out);
+    }
+}
+
+/// Codificación CSI-u de modificadores para la tecla Enter.
+///
+/// OpenCode usa `ESC[13;2u` para Shift+Enter, `ESC[13;3u` para
+/// Alt+Enter y `ESC[13;5u` para Ctrl+Enter.
+fn enter_modifier(shift: bool, alt: bool, ctrl: bool) -> u8 {
+    match (shift, alt, ctrl) {
+        (false, false, true) => 5,
+        (false, true, false) => 3,
+        (false, true, true) => 7,
+        (true, false, false) => 2,
+        (true, false, true) => 6,
+        (true, true, false) => 4,
+        (true, true, true) => 8,
+        (false, false, false) => 1,
     }
 }
 
