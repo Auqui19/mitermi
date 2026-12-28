@@ -26,7 +26,13 @@ pub fn draw_terminal(ui: &mut egui::Ui, term: &mut Terminal, rect: Rect, request
     let resp = ui.interact(rect, Id::unique("mitermi::terminal_input"), Sense::click());
     let app_focused = ctx.input(|i| i.focused);
     let nothing_focused = ctx.memory(|m| m.focused().is_none());
-    if request_focus || resp.clicked() || (app_focused && nothing_focused) {
+    let pressed_inside = ctx.input(|i| {
+        i.pointer.primary_pressed()
+            && i.pointer
+                .interact_pos()
+                .is_some_and(|pos| rect.contains(pos))
+    });
+    if request_focus || resp.clicked() || pressed_inside || (app_focused && nothing_focused) {
         resp.request_focus();
     }
 
@@ -48,26 +54,48 @@ pub fn draw_terminal(ui: &mut egui::Ui, term: &mut Terminal, rect: Rect, request
 
     let mouse_mode = term.parser.screen().mouse_protocol_mode();
     let mouse_encoding = term.parser.screen().mouse_protocol_encoding();
-    if mouse_mode != vt100::MouseProtocolMode::None {
-        forward_mouse(
-            &ctx,
-            term,
-            text_rect,
-            cell_w,
-            cell_h,
-            cols,
-            rows,
-            mouse_encoding,
-        );
-    }
+    forward_mouse(
+        &ctx,
+        term,
+        text_rect,
+        cell_w,
+        cell_h,
+        cols,
+        rows,
+        mouse_mode,
+        mouse_encoding,
+    );
+
+    let selection = term.selection.map(|sel| {
+        if (sel.anchor.row, sel.anchor.col) <= (sel.end.row, sel.end.col) {
+            (sel.anchor, sel.end)
+        } else {
+            (sel.end, sel.anchor)
+        }
+    });
+    let selection_for_row = |row: u16| -> Option<(u16, u16)> {
+        let (start, end) = selection?;
+        if row < start.row || row > end.row || cols == 0 {
+            return None;
+        }
+        let c0 = if row == start.row { start.col } else { 0 };
+        let c1 = if row == end.row { end.col } else { cols - 1 };
+        if c0 > c1 || c0 >= cols {
+            return None;
+        }
+        Some((c0, c1.min(cols - 1)))
+    };
+    let selection_color = Color32::from_rgba_unmultiplied(70, 120, 200, 120);
 
     let screen = term.parser.screen();
 
     for row in 0..rows {
+        let row_selection = selection_for_row(row);
         // Recorta columnas vacías del final; si la fila está en blanco se
         // evita crear el LayoutJob y la galley por completo.
         let mut end_col = cols;
-        while end_col > 0 {
+        let min_end = row_selection.map_or(0, |(_, c1)| c1 + 1);
+        while end_col > min_end {
             let Some(cell) = screen.cell(row, end_col - 1) else {
                 break;
             };
@@ -135,6 +163,21 @@ pub fn draw_terminal(ui: &mut egui::Ui, term: &mut Terminal, rect: Rect, request
                     0.0,
                     style.bg,
                 );
+            }
+
+            if let Some((sel_c0, sel_c1)) = row_selection {
+                let lo = start.max(sel_c0);
+                let hi = col.saturating_sub(1).min(sel_c1);
+                if lo <= hi {
+                    p.rect_filled(
+                        Rect::from_min_size(
+                            Pos2::new(text_rect.left() + lo as f32 * cell_w, y),
+                            Vec2::new((hi - lo + 1) as f32 * cell_w, cell_h),
+                        ),
+                        0.0,
+                        selection_color,
+                    );
+                }
             }
 
             if !text.is_empty() {

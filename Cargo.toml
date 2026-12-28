@@ -10,6 +10,7 @@ keywords = ["terminal", "windows", "rust", "egui", "pty"]
 categories = ["command-line-utilities", "gui"]
 
 [dependencies]
+arboard = "3.7"
 eframe = { version = "0.38.0", default-features = false, features = [
     "glow",
     "default_fonts",

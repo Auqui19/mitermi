@@ -6,6 +6,18 @@ pub mod render;
 
 pub use render::draw_terminal;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CellPos {
+    pub row: u16,
+    pub col: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Selection {
+    pub anchor: CellPos,
+    pub end: CellPos,
+}
+
 pub struct Terminal {
     pub(crate) parser: vt100::Parser,
     pub(crate) writer: Box<dyn std::io::Write + Send>,
@@ -19,6 +31,17 @@ pub struct Terminal {
     pub(crate) cwd: Option<String>,
     /// Acumulador de rueda del ratón (en muescas) para reenviar al shell.
     pub(crate) scroll_acc: f32,
+    /// Selección nativa de texto (Shift+arrastrar cuando la app usa mouse reporting).
+    pub(crate) selection: Option<Selection>,
+    pub(crate) select_anchor: Option<CellPos>,
+    /// Hay un arrastre nativo de selección en curso.
+    pub(crate) selecting: bool,
+    /// Botón del ratón reenviado a la app mientras se arrastra (0/1/2).
+    pub(crate) mouse_down_button: Option<u8>,
+    /// Última celda reportada por movimiento, para no repetir eventos.
+    pub(crate) last_mouse_cell: Option<CellPos>,
+    /// Restos de una secuencia OSC incompleta entre lecturas del PTY.
+    osc_pending: Vec<u8>,
     ctx: egui::Context,
 }
 
@@ -108,35 +131,128 @@ fn prompt_hook_command() -> String {
     base64_encode(&utf16)
 }
 
-/// Extrae rutas de las secuencias OSC 7 (`ESC ] 7 ; file://... BEL/ST`).
-fn extract_osc7(bytes: &[u8]) -> Vec<String> {
-    let mut found = Vec::new();
-    let mut i = 0;
-    while i + 4 <= bytes.len() {
-        if &bytes[i..i + 4] == b"\x1b]7;" {
-            let start = i + 4;
-            let mut end = start;
-            while end < bytes.len()
-                && bytes[end] != 0x07
-                && !(bytes[end] == 0x1b && end + 1 < bytes.len() && bytes[end + 1] == b'\\')
-            {
-                end += 1;
+/// Límite para no acumular basura si llega un OSC sin terminar.
+const MAX_OSC_PENDING: usize = 8 * 1024 * 1024;
+
+struct OscEvents {
+    cwd: Vec<String>,
+    clipboard: Vec<String>,
+}
+
+fn process_osc(payload: &[u8], events: &mut OscEvents) {
+    let mut parts = payload.splitn(2, |&b| b == b';');
+    let code = parts.next().unwrap_or_default();
+    let rest = parts.next().unwrap_or_default();
+    match code {
+        // OSC 7: el prompt informa de la carpeta actual.
+        b"7" => {
+            let uri = String::from_utf8_lossy(rest);
+            if let Some(path) = osc7_to_path(&uri) {
+                events.cwd.push(path);
             }
-            let terminated = end < bytes.len()
-                && (bytes[end] == 0x07
-                    || (bytes[end] == 0x1b && end + 1 < bytes.len() && bytes[end + 1] == b'\\'));
-            if terminated {
-                let uri = String::from_utf8_lossy(&bytes[start..end]);
-                if let Some(path) = osc7_to_path(&uri) {
-                    found.push(path);
+        }
+        // OSC 52: una app (p. ej. opencode) escribe en el portapapeles.
+        b"52" => {
+            let mut fields = rest.splitn(2, |&b| b == b';');
+            let _selection = fields.next().unwrap_or_default();
+            let data = fields.next().unwrap_or_default();
+            if data != b"?" {
+                if let Some(bytes) = base64_decode(data) {
+                    let text = String::from_utf8_lossy(&bytes).into_owned();
+                    if !text.is_empty() {
+                        events.clipboard.push(text);
+                    }
                 }
-                i = end + 1;
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Extrae secuencias OSC completas (OSC 7 y OSC 52) y guarda en `pending`
+/// el inicio de una secuencia que se cortó entre dos lecturas del PTY.
+fn scan_osc(bytes: &[u8], pending: &mut Vec<u8>) -> OscEvents {
+    let mut events = OscEvents {
+        cwd: Vec::new(),
+        clipboard: Vec::new(),
+    };
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == 0x1b && i + 1 < bytes.len() && bytes[i + 1] == b']' {
+            let content_start = i + 2;
+            let mut j = content_start;
+            let mut end: Option<(usize, usize)> = None;
+            while j < bytes.len() {
+                if bytes[j] == 0x07 {
+                    end = Some((j, 1));
+                    break;
+                }
+                if bytes[j] == 0x1b && j + 1 < bytes.len() {
+                    match bytes[j + 1] {
+                        b'\\' => {
+                            end = Some((j, 2));
+                            break;
+                        }
+                        b']' => break,
+                        _ => {}
+                    }
+                }
+                j += 1;
+            }
+            if let Some((term_idx, term_len)) = end {
+                process_osc(&bytes[content_start..term_idx], &mut events);
+                i = term_idx + term_len;
                 continue;
             }
+            if j < bytes.len() {
+                // Otro `ESC ]` antes de terminar: el anterior era inválido.
+                i = j;
+                continue;
+            }
+            if bytes.len() - i <= MAX_OSC_PENDING {
+                pending.extend_from_slice(&bytes[i..]);
+            }
+            return events;
         }
         i += 1;
     }
-    found
+    // Un `ESC` final puede ser el comienzo de `ESC ]` en el siguiente bloque.
+    if bytes.last() == Some(&0x1b) && pending.is_empty() {
+        pending.push(0x1b);
+    }
+    events
+}
+
+fn base64_decode(input: &[u8]) -> Option<Vec<u8>> {
+    let value = |b: u8| -> Option<u32> {
+        Some(match b {
+            b'A'..=b'Z' => (b - b'A') as u32,
+            b'a'..=b'z' => (b - b'a' + 26) as u32,
+            b'0'..=b'9' => (b - b'0' + 52) as u32,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        })
+    };
+    let mut out = Vec::with_capacity(input.len() / 4 * 3);
+    let mut buf: u32 = 0;
+    let mut bits: u32 = 0;
+    for &b in input {
+        if b == b'=' {
+            break;
+        }
+        if b.is_ascii_whitespace() {
+            continue;
+        }
+        let v = value(b)?;
+        buf = (buf << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buf >> bits) & 0xff) as u8);
+        }
+    }
+    Some(out)
 }
 
 fn osc7_to_path(uri: &str) -> Option<String> {
@@ -308,6 +424,12 @@ impl Terminal {
             rows,
             cwd: initial_cwd,
             scroll_acc: 0.0,
+            selection: None,
+            select_anchor: None,
+            selecting: false,
+            mouse_down_button: None,
+            last_mouse_cell: None,
+            osc_pending: Vec::new(),
             ctx,
         })
     }
@@ -317,12 +439,23 @@ impl Terminal {
             match self.rx.try_recv() {
                 Ok(bytes) => {
                     self.parser.process(&bytes);
+                    let osc = if self.osc_pending.is_empty() {
+                        scan_osc(&bytes, &mut self.osc_pending)
+                    } else {
+                        let mut combined = std::mem::take(&mut self.osc_pending);
+                        combined.extend_from_slice(&bytes);
+                        scan_osc(&combined, &mut self.osc_pending)
+                    };
                     // OSC 7: el prompt informa de la carpeta actual.
-                    for dir in extract_osc7(&bytes) {
+                    for dir in osc.cwd {
                         if self.cwd.as_deref() != Some(dir.as_str()) {
                             self.cwd = Some(dir);
                             self.ctx.request_repaint();
                         }
+                    }
+                    // OSC 52: apps como opencode delegan la copia al portapapeles.
+                    for text in osc.clipboard {
+                        self.ctx.copy_text(text);
                     }
                     // El shell pregunta por la posición del cursor (DSR 6n):
                     // hay que responder como haría una terminal real.
